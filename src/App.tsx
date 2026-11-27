@@ -3,6 +3,7 @@ import type { LocalConfig } from './ui/types.ts';
 import { GameScreen } from './ui/GameScreen.tsx';
 import { Lobby } from './ui/Lobby.tsx';
 import { OnlineLobby } from './ui/OnlineLobby.tsx';
+import { Skyline } from './ui/Skyline.tsx';
 import { useLocalGame } from './ui/useLocalGame.ts';
 import { useOnlineGame } from './net/useOnlineGame.ts';
 import { loadMutePreference, unlockAudio } from './utils/soundEffects.ts';
@@ -95,8 +96,11 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', unlock);
   }, []);
 
+  const inGame = screen === 'local-game';
+
   return (
     <>
+      <Skyline strong={!inGame} />
       {screen === 'menu' && <Menu onLocal={() => setScreen('local-setup')} onOnline={() => setScreen('online')} />}
       {screen === 'local-setup' && (
         <Lobby

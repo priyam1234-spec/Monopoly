@@ -151,8 +151,8 @@ export function GameScreen({
         </div>
       </header>
 
-      <div className="grid gap-2 lg:grid-cols-[240px_minmax(0,1fr)_220px] 2xl:grid-cols-[260px_minmax(0,1fr)_240px] 2xl:gap-3">
-        <div className="order-2 min-h-0 lg:order-1">
+      <div className="grid gap-2 lg:grid-cols-[250px_minmax(0,1fr)_280px] lg:gap-3">
+        <div className="order-2 hidden min-h-0 lg:order-1 lg:block">
           <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
         </div>
 
@@ -167,9 +167,21 @@ export function GameScreen({
               onSelect={setSelectedTileId}
               overlay={<EventToast feed={feed} />}
               center={
-                <div className="flex h-full flex-col gap-2">
+                <div className="flex h-full min-h-0 flex-col items-center gap-1 sm:gap-2">
+                  <div className="hidden text-center sm:block">
+                    <div className="font-display text-2xl font-extrabold tracking-wide text-gold">Desi Dhandha</div>
+                    <div className="text-[10px] uppercase tracking-[0.3em] text-white/45">Chaos Edition</div>
+                  </div>
+                  <div
+                    key={current.id}
+                    className="animate-pop flex items-center gap-2 rounded-full border bg-black/30 px-3 py-0.5 text-[11px] font-semibold sm:py-1 sm:text-sm"
+                    style={{ borderColor: current.color, boxShadow: `0 0 14px -2px ${current.color}` }}
+                  >
+                    <span className="text-sm sm:text-xl">{TOKEN_EMOJI[current.tokenId]}</span>
+                    {current.name}'s turn
+                  </div>
                   <Dice dice={state.turn.lastDice} rolling={thinking} />
-                  <div className="flex-1 overflow-y-auto">
+                  <div className="w-full flex-1 overflow-y-auto">
                     <ActionBar state={state} viewerId={viewerId} allowAll={allowAll} dispatch={dispatch} thinking={thinking} />
                     {state.tradeOffer && (
                       <div className="mt-2">
@@ -177,7 +189,7 @@ export function GameScreen({
                       </div>
                     )}
                   </div>
-                  <div className="text-center text-[10px] text-white/40">
+                  <div className="text-center text-[10px] text-white/50">
                     Houses {state.houseSupply} · Hotels {state.hotelSupply} · Turn {state.turnNumber}
                   </div>
                 </div>
@@ -188,12 +200,13 @@ export function GameScreen({
           <div className="lg:hidden">
             <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
           </div>
-
-          <ActivityFeed feed={feed} />
         </div>
 
-        <div className="order-3 min-h-0">
+        <div className="order-3 flex min-h-0 flex-col gap-2">
           <OpponentStrip state={state} viewerId={viewerId} onOpen={setOpponentId} />
+          <div className="lg:max-h-[45vh] lg:overflow-y-auto">
+            <ActivityFeed feed={feed} />
+          </div>
         </div>
       </div>
 
@@ -258,4 +271,3 @@ export function GameScreen({
     </div>
   );
 }
-

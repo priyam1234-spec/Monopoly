@@ -5,12 +5,12 @@
 :root {
   color-scheme: dark;
 
-  /* Deep navy base */
-  --navy-900: #070b1c;
-  --navy-800: #0d1730;
-  --navy-700: #141f42;
-  --navy-600: #1a2a52;
-  --navy-500: #263c72;
+  /* Black base (variable names kept so existing classes still work) */
+  --navy-900: #000000;
+  --navy-800: #0a0a0c;
+  --navy-700: #101013;
+  --navy-600: #17171b;
+  --navy-500: #202026;
 
   /* Festival accents */
   --gold: #f2c14e;
@@ -25,27 +25,26 @@
   --ink-muted: rgba(245, 241, 230, 0.56);
 
   /* Surfaces & borders */
-  --surface: rgba(11, 19, 42, 0.55);
-  --surface-strong: rgba(7, 11, 28, 0.72);
-  --border-soft: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.2);
+  --surface: rgba(12, 12, 14, 0.7);
+  --surface-strong: rgba(0, 0, 0, 0.8);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
 
   /* Shadows */
-  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.8);
   --shadow-glow-gold: 0 0 0 1px rgba(242, 193, 78, 0.4), 0 8px 30px -8px rgba(242, 193, 78, 0.35);
 
   /* Radii */
   --radius-card: 1rem;
   --radius-chip: 999px;
 
-  /* Skyline & decorative */
-  --skyline: #0a1128;               /* slightly lighter than navy 900 */
-  --skyline-glow: rgba(242, 193, 78, 0.22);
-  --mandala: rgba(242, 193, 78, 0.05); /* faint rangoli marigold */
+  /* Skyline: pure black silhouette against a warm gold glow */
+  --skyline: #000000;
+  --skyline-glow: rgba(242, 193, 78, 0.3);
 
   /* Board texture */
   --board-texture:
-    radial-gradient(ellipse 100% 60% at 50% 0%, rgba(255, 255, 255, 0.025) 0%, transparent 60%),
+    radial-gradient(ellipse 100% 60% at 50% 0%, rgba(255, 255, 255, 0.03) 0%, transparent 60%),
     repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 4px);
 }
 
@@ -58,22 +57,16 @@ body,
 body {
   margin: 0;
   font-family: 'Baloo 2', system-ui, sans-serif;
+  /* Black with faint gold "diya sparks" over a charcoal spotlight */
   background:
-    /* Accent glows */
-    radial-gradient(circle at 12% 6%, rgba(20, 184, 166, 0.1), transparent 42%),
-    radial-gradient(circle at 88% 94%, rgba(232, 67, 147, 0.09), transparent 46%),
-    /* Mandala / rangoli pattern (very faint) */
-    repeating-radial-gradient(
-      circle at 50% 50%,
-      var(--mandala) 0,
-      var(--mandala) 1.5px,
-      transparent 1.5px,
-      transparent 60px
-    ),
-    /* Navy gradient base */
-    radial-gradient(circle at 50% 0%, var(--navy-500) 0%, var(--navy-700) 55%, var(--navy-900) 100%);
+    radial-gradient(1px 1px at 20px 30px, rgba(242, 193, 78, 0.5), transparent),
+    radial-gradient(1px 1px at 90px 70px, rgba(242, 193, 78, 0.35), transparent),
+    radial-gradient(1.5px 1.5px at 150px 20px, rgba(242, 193, 78, 0.4), transparent),
+    radial-gradient(1px 1px at 60px 120px, rgba(255, 255, 255, 0.3), transparent),
+    radial-gradient(ellipse at 50% 0%, #1b1b21 0%, #0a0a0c 45%, #000000 100%);
+  background-size: 180px 160px, 180px 160px, 180px 160px, 180px 160px, cover;
+  background-color: #000;
   background-attachment: fixed;
-  background-size: cover, cover, 120px 120px, cover;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -83,7 +76,7 @@ body {
   .panel {
     @apply rounded-2xl border backdrop-blur-md;
     border-color: var(--border-soft);
-    background: linear-gradient(160deg, rgba(30, 43, 84, 0.55), rgba(9, 14, 33, 0.74));
+    background: linear-gradient(160deg, rgba(28, 28, 33, 0.7), rgba(8, 8, 10, 0.85));
     box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
   .btn {
@@ -125,88 +118,52 @@ body {
   outline-offset: 2px;
 }
 
-/* ── Tooltip card ──────────────────────────────────────────────── */
+/* ── Tile hover card (desktop only; tapping a tile opens the deed modal) ── */
 .tile-tooltip {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%) translateY(6px);
-  background: var(--navy-800);
+  z-index: 50;
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 0.75rem;
-  padding: 8px 10px;
+  background: var(--navy-800);
+  box-shadow: var(--shadow-soft);
+  color: var(--ink);
   font-size: 0.72rem;
   line-height: 1.35;
-  color: var(--ink);
   white-space: normal;
-  width: max-content;
-  max-width: 200px;
-  box-shadow: var(--shadow-soft);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease, transform 0.15s ease;
-  z-index: 30;
+  transition: opacity 0.15s ease;
 }
 .group:hover > .tile-tooltip,
-.group:focus-within > .tile-tooltip {
+.group:has(button:focus-visible) > .tile-tooltip {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-.group-hover .tile-tooltip,
-.group-focus-within .tile-tooltip {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
 }
 
-/* ── Token ring / glow ─────────────────────────────────────────── */
-.token-ring {
-  position: relative;
-  width: 32px;
-  height: 32px;
+/* ── Small boards (phones): 3-letter codes instead of full names/prices ── */
+.tile-abbr {
+  display: block;
 }
-.token-ring::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 2px solid var(--gold);
-  opacity: 0.6;
-  pointer-events: none;
-  animation: ringPulse 2s ease-in-out infinite;
+.tile-full,
+.tile-price {
+  display: none;
 }
-@keyframes ringPulse {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.8; }
+@container (min-width: 520px) {
+  .tile-abbr {
+    display: none;
+  }
+  .tile-full,
+  .tile-price {
+    display: block;
+  }
 }
 
 /* ── Board grid texture ────────────────────────────────────────── */
 .board-texture {
   background-image: var(--board-texture);
   background-size: cover;
-}
-
-/* ── Skyline twinkle (reduced-motion aware) ────────────────────── */
-.skyline-twinkle > span {
-  animation: skylineTwinkle 4s ease-in-out infinite;
-}
-@keyframes skylineTwinkle {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skyline-twinkle > span {
-    animation: none;
-    opacity: 0.3;
-  }
-}
-
-/* ── Skyline glow layer (behind everything) ────────────────────── */
-.skyline-glow {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background: linear-gradient(0deg, var(--skyline-glow) 0%, transparent 45%);
 }
 
 ::selection {

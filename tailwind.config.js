@@ -7,8 +7,8 @@ export default {
         display: ['"Baloo 2"', 'system-ui', 'sans-serif'],
       },
       colors: {
-        felt: '#1a2a52',
-        feltdark: '#0d1730',
+        felt: '#17171b',
+        feltdark: '#08080a',
         gold: '#f2c14e',
         saffron: '#f4b400',
         marigold: '#e6a400',
