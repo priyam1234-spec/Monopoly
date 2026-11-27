@@ -1,4 +1,5 @@
-﻿import { createServer } from 'node:http';
+﻿import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { nextBotAction } from '../src/engine/bots/chooseAction.ts';
 import type { BotLevel } from '../src/engine/bots/chooseAction.ts';
@@ -15,8 +16,10 @@ import type {
   CreatePayload,
   JoinPayload,
   LobbySnapshot,
+  RejoinPayload,
   RoomSnapshot,
   ServerToClientEvents,
+  SpectatePayload,
 } from '../src/net/protocol.ts';
 
 // ---- Crash safety net: one bad event must never kill the server ----
@@ -25,8 +28,10 @@ process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', 
 
 const PORT = Number(process.env.PORT ?? 3001);
 const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
-const TAKEOVER_MS = 120_000;
+/** A disconnected player keeps their seat for this long before a bot covers for them. */
+const GRACE_MS = 60_000;
 const ROOM_TTL_MS = 10 * 60_000;
+const MAX_SPECTATORS = 20;
 
 const allowedOrigins = [
   'http://localhost:5173',
@@ -43,12 +48,19 @@ interface ServerPlayer {
   level: BotLevel;
   connected: boolean;
   socketId: string | null;
+  /** Secret that lets the same browser reclaim this seat. */
+  token: string;
+  /** Joined as a human (so a bot may currently be covering for them). */
+  human: boolean;
+  /** Epoch ms when the grace period ends (null when not away). */
+  awayDeadline: number | null;
 }
 
 interface Room {
   code: string;
   hostId: string;
   players: ServerPlayer[];
+  spectators: Set<string>;
   started: boolean;
   houseRules: HouseRules;
   state: GameState | null;
@@ -56,15 +68,24 @@ interface Room {
   events: GameEvent[];
   createdAt: number;
   lastActivity: number;
+  lastHumanSeen: number;
   botTimer: NodeJS.Timeout | null;
   auctionTimer: NodeJS.Timeout | null;
   seq: number;
   version: number;
 }
 
+interface SocketData {
+  code?: string;
+  playerId?: string;
+  spectator?: boolean;
+}
+
 const rooms = new Map<string, Room>();
 const takeoverTimers = new Map<string, NodeJS.Timeout>();
 let playerSeq = 0;
+
+const newToken = (): string => randomBytes(16).toString('hex');
 
 function newCode(): string {
   for (;;) {
@@ -75,11 +96,13 @@ function newCode(): string {
 }
 
 function lobbyOf(room: Room): LobbySnapshot {
+  const now = Date.now();
   return {
     code: room.code,
     hostId: room.hostId,
     started: room.started,
     houseRules: room.houseRules,
+    spectators: room.spectators.size,
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
@@ -89,6 +112,8 @@ function lobbyOf(room: Room): LobbySnapshot {
       level: p.level,
       connected: p.connected,
       isHost: p.id === room.hostId,
+      awaySecs: p.awayDeadline ? Math.max(0, Math.ceil((p.awayDeadline - now) / 1000)) : null,
+      botCover: p.human && p.isBot,
     })),
   };
 }
@@ -102,17 +127,20 @@ function broadcast(room: Room): void {
   io.to(room.code).emit('room:snapshot', snapshot(room));
 }
 
+function clearAway(room: Room, p: ServerPlayer): void {
+  const key = `${room.code}:${p.id}`;
+  const timer = takeoverTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    takeoverTimers.delete(key);
+  }
+  p.awayDeadline = null;
+}
+
 function cleanupRoom(room: Room): void {
   if (room.botTimer) clearTimeout(room.botTimer);
   if (room.auctionTimer) clearTimeout(room.auctionTimer);
-  for (const p of room.players) {
-    const key = `${room.code}:${p.id}`;
-    const timer = takeoverTimers.get(key);
-    if (timer) {
-      clearTimeout(timer);
-      takeoverTimers.delete(key);
-    }
-  }
+  for (const p of room.players) clearAway(room, p);
   rooms.delete(room.code);
 }
 
@@ -212,6 +240,68 @@ function nextPlayerId(prefix: string): string {
   return `${prefix}-${playerSeq}`;
 }
 
+/** A bot plays for this human until they come back. */
+function coverWithBot(room: Room, p: ServerPlayer): void {
+  p.isBot = true;
+  p.level = 'CASUAL';
+  p.awayDeadline = null;
+  syncBotFlags(room);
+  reassignHost(room);
+  broadcast(room);
+  scheduleBots(room);
+}
+
+/** After GRACE_MS without the player coming back: remove them from a lobby, or put a bot in their seat. */
+function startAwayTimer(room: Room, p: ServerPlayer): void {
+  const key = `${room.code}:${p.id}`;
+  const old = takeoverTimers.get(key);
+  if (old) clearTimeout(old);
+  p.awayDeadline = Date.now() + GRACE_MS;
+  const timer = setTimeout(() => {
+    takeoverTimers.delete(key);
+    try {
+      if (!rooms.has(room.code) || p.connected) return;
+      p.awayDeadline = null;
+      if (!room.started) {
+        room.players = room.players.filter((x) => x.id !== p.id);
+        reassignHost(room);
+        if (!room.players.some((x) => x.human)) cleanupRoom(room);
+        else broadcast(room);
+        return;
+      }
+      coverWithBot(room, p);
+    } catch (err) {
+      console.error('Away timer error:', err);
+    }
+  }, GRACE_MS);
+  takeoverTimers.set(key, timer);
+}
+
+/** Attach a (new) socket to a seat, kicking any stale socket that still holds it. */
+function seatPlayer(room: Room, p: ServerPlayer, socketId: string): void {
+  if (p.socketId && p.socketId !== socketId) {
+    const old = io.sockets.sockets.get(p.socketId);
+    if (old) {
+      const od = old.data as SocketData;
+      od.code = undefined;
+      od.playerId = undefined;
+      void old.leave(room.code);
+      old.emit('room:kicked', {
+        message: 'You joined this game from another tab or device.',
+        clearSession: false,
+      });
+    }
+  }
+  clearAway(room, p);
+  p.socketId = socketId;
+  p.connected = true;
+  if (p.isBot) {
+    p.isBot = false;
+    p.level = 'BALANCED';
+  }
+  room.lastHumanSeen = Date.now();
+}
+
 const httpServer = createServer((req, res) => {
   if (req.url === '/' || req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -230,14 +320,14 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 });
 
 io.on('connection', (socket) => {
-  // FIX: guarantee every event has an ack callback, even if the client didn't send one.
-  // Without this, calling ack(...) on a missing callback throws and crashes the server.
+  // Guarantee every event has an ack callback, even if the client didn't send one.
   socket.use((packet, next) => {
     if (typeof packet[packet.length - 1] !== 'function') packet.push(() => {});
     next();
   });
 
-  const data = socket.data as { code?: string; playerId?: string };
+  const data = socket.data as SocketData;
+  let lastReactionAt = 0;
 
   const roomOf = (): Room | undefined => (data.code ? rooms.get(data.code) : undefined);
   const meOf = (room: Room): ServerPlayer | undefined => room.players.find((p) => p.id === data.playerId);
@@ -251,6 +341,7 @@ io.on('connection', (socket) => {
       code,
       hostId: '',
       players: [],
+      spectators: new Set(),
       started: false,
       houseRules: { ...DEFAULT_HOUSE_RULES },
       state: null,
@@ -258,6 +349,7 @@ io.on('connection', (socket) => {
       events: [],
       createdAt: Date.now(),
       lastActivity: Date.now(),
+      lastHumanSeen: Date.now(),
       botTimer: null,
       auctionTimer: null,
       seq: 0,
@@ -272,14 +364,18 @@ io.on('connection', (socket) => {
       level: 'BALANCED',
       connected: true,
       socketId: socket.id,
+      token: newToken(),
+      human: true,
+      awayDeadline: null,
     };
     room.players.push(player);
     room.hostId = player.id;
     rooms.set(code, room);
     data.code = code;
     data.playerId = player.id;
+    data.spectator = false;
     void socket.join(code);
-    ack({ ok: true, code, playerId: player.id });
+    ack({ ok: true, code, playerId: player.id, token: player.token });
     broadcast(room);
   });
 
@@ -287,31 +383,27 @@ io.on('connection', (socket) => {
     const code = String(payload?.code ?? '').trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) return fail(ack, 'Room not found');
-    if (room.players.length >= 6 && !room.players.some((p) => !p.connected)) return fail(ack, 'Room is full');
 
     const name = String(payload?.name ?? '').trim().slice(0, 20) || 'Player';
-    const existing = room.players.find((p) => !p.isBot && p.name.toLowerCase() === name.toLowerCase());
-    if (existing) {
-      existing.socketId = socket.id;
-      existing.connected = true;
-      if (existing.isBot) existing.isBot = false;
-      const key = `${room.code}:${existing.id}`;
-      const timer = takeoverTimers.get(key);
-      if (timer) {
-        clearTimeout(timer);
-        takeoverTimers.delete(key);
-      }
+    const sameName = room.players.find((p) => p.human && p.name.toLowerCase() === name.toLowerCase());
+
+    if (sameName) {
+      // Only a seat that a bot is covering (grace period over, or the player left) can be reclaimed by name.
+      if (!(sameName.isBot && !sameName.connected)) return fail(ack, 'That name is already taken in this room');
+      seatPlayer(room, sameName, socket.id);
+      sameName.token = newToken();
       data.code = code;
-      data.playerId = existing.id;
+      data.playerId = sameName.id;
+      data.spectator = false;
       void socket.join(code);
       syncBotFlags(room);
-      ack({ ok: true, code, playerId: existing.id });
+      ack({ ok: true, code, playerId: sameName.id, token: sameName.token });
       broadcast(room);
       scheduleBots(room);
       return;
     }
 
-    if (room.started) return fail(ack, 'Game already started');
+    if (room.started) return fail(ack, 'Game already started. You can watch it as a spectator.');
     if (room.players.length >= 6) return fail(ack, 'Room is full');
 
     const player: ServerPlayer = {
@@ -323,12 +415,52 @@ io.on('connection', (socket) => {
       level: 'BALANCED',
       connected: true,
       socketId: socket.id,
+      token: newToken(),
+      human: true,
+      awayDeadline: null,
     };
     room.players.push(player);
+    room.lastHumanSeen = Date.now();
     data.code = code;
     data.playerId = player.id;
+    data.spectator = false;
     void socket.join(code);
-    ack({ ok: true, code, playerId: player.id });
+    ack({ ok: true, code, playerId: player.id, token: player.token });
+    broadcast(room);
+  });
+
+  socket.on('room:rejoin', (payload: RejoinPayload, ack) => {
+    const code = String(payload?.code ?? '').trim().toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return fail(ack, 'Room not found');
+    const player = room.players.find((p) => p.human && p.id === payload?.playerId);
+    if (!player || !payload?.token || player.token !== payload.token) return fail(ack, 'Seat not found');
+
+    seatPlayer(room, player, socket.id);
+    data.code = code;
+    data.playerId = player.id;
+    data.spectator = false;
+    void socket.join(code);
+    syncBotFlags(room);
+    ack({ ok: true, code, playerId: player.id, token: player.token });
+    broadcast(room);
+    scheduleBots(room);
+  });
+
+  socket.on('room:spectate', (payload: SpectatePayload, ack) => {
+    const code = String(payload?.code ?? '').trim().toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return fail(ack, 'Room not found');
+    if (room.spectators.size >= MAX_SPECTATORS && !room.spectators.has(socket.id)) {
+      return fail(ack, 'Too many spectators in this room');
+    }
+    data.code = code;
+    data.playerId = undefined;
+    data.spectator = true;
+    room.spectators.add(socket.id);
+    room.lastHumanSeen = Date.now();
+    void socket.join(code);
+    ack({ ok: true, code, spectator: true });
     broadcast(room);
   });
 
@@ -351,6 +483,9 @@ io.on('connection', (socket) => {
       level: (payload?.level ?? 'BALANCED') as BotLevel,
       connected: true,
       socketId: null,
+      token: newToken(),
+      human: false,
+      awayDeadline: null,
     });
     ack({ ok: true });
     broadcast(room);
@@ -363,6 +498,20 @@ io.on('connection', (socket) => {
     if (room.hostId !== me.id) return fail(ack, 'Only the host can remove players');
     if (room.started) return fail(ack, 'Game already started');
     if (payload.playerId === room.hostId) return fail(ack, 'The host cannot remove themselves');
+    const removed = room.players.find((p) => p.id === payload.playerId);
+    if (removed) {
+      clearAway(room, removed);
+      if (removed.socketId) {
+        const s = io.sockets.sockets.get(removed.socketId);
+        if (s) {
+          const sd = s.data as SocketData;
+          sd.code = undefined;
+          sd.playerId = undefined;
+          void s.leave(room.code);
+          s.emit('room:kicked', { message: 'You were removed from the room by the host.', clearSession: true });
+        }
+      }
+    }
     room.players = room.players.filter((p) => p.id !== payload.playerId);
     ack({ ok: true });
     broadcast(room);
@@ -392,6 +541,10 @@ io.on('connection', (socket) => {
 
   socket.on('action', (action: Action) => {
     try {
+      if (data.spectator) {
+        socket.emit('room:error', 'Spectators cannot play.');
+        return;
+      }
       const room = roomOf();
       const me = room ? meOf(room) : undefined;
       if (!room || !me || !room.state) {
@@ -411,64 +564,80 @@ io.on('connection', (socket) => {
 
   socket.on('reaction', (payload: { emoji: string }) => {
     const room = roomOf();
-    const me = room ? meOf(room) : undefined;
-    if (!room || !me) return;
+    if (!room) return;
+    const me = meOf(room);
+    if (!me && !data.spectator) return;
+    const now = Date.now();
+    if (now - lastReactionAt < 800) return;
+    lastReactionAt = now;
     const emoji = String(payload?.emoji ?? '').slice(0, 4);
-    if (emoji) io.to(room.code).emit('reaction', { playerId: me.id, emoji });
+    if (emoji) io.to(room.code).emit('reaction', { playerId: me?.id ?? 'spectator', emoji });
   });
 
   socket.on('room:leave', () => {
     const room = roomOf();
-    if (!room) return;
-    const me = meOf(room);
-    void socket.leave(room.code);
-    if (me && !room.started) {
-      room.players = room.players.filter((p) => p.id !== me.id);
-      reassignHost(room);
-      if (room.players.length === 0) cleanupRoom(room);
-      else broadcast(room);
-    }
+    const me = room ? meOf(room) : undefined;
+    const wasSpectator = !!data.spectator;
     data.code = undefined;
     data.playerId = undefined;
+    data.spectator = false;
+    if (!room) return;
+    void socket.leave(room.code);
+
+    if (wasSpectator) {
+      room.spectators.delete(socket.id);
+      broadcast(room);
+      return;
+    }
+    if (!me) return;
+
+    clearAway(room, me);
+    me.connected = false;
+    me.socketId = null;
+    if (!room.started) {
+      room.players = room.players.filter((p) => p.id !== me.id);
+      reassignHost(room);
+      if (!room.players.some((p) => p.human)) cleanupRoom(room);
+      else broadcast(room);
+      return;
+    }
+    // Leaving mid-game on purpose: a bot covers right away (the player can still rejoin by name).
+    coverWithBot(room, me);
   });
 
   socket.on('disconnect', () => {
     const room = roomOf();
     if (!room) return;
-    const me = meOf(room);
-    if (!me) return;
-    me.connected = false;
-    me.socketId = null;
-    reassignHost(room);
 
-    if (!room.started) {
-      room.players = room.players.filter((p) => p.id !== me.id);
-      reassignHost(room);
-      if (room.players.length === 0) cleanupRoom(room);
-      else broadcast(room);
+    if (data.spectator) {
+      room.spectators.delete(socket.id);
+      broadcast(room);
       return;
     }
 
+    const me = meOf(room);
+    // If the seat already moved to a newer socket (refresh / other tab), do nothing.
+    if (!me || me.socketId !== socket.id) return;
+
+    me.connected = false;
+    me.socketId = null;
+    startAwayTimer(room, me);
     broadcast(room);
-    const key = `${room.code}:${me.id}`;
-    const timer = setTimeout(() => {
-      takeoverTimers.delete(key);
-      if (!room.players.some((p) => p.id === me.id && p.connected)) {
-        me.isBot = true;
-        me.level = 'CASUAL';
-        syncBotFlags(room);
-        broadcast(room);
-        scheduleBots(room);
-      }
-    }, TAKEOVER_MS);
-    takeoverTimers.set(key, timer);
   });
 });
 
 setInterval(() => {
   const now = Date.now();
   for (const room of [...rooms.values()]) {
-    if (room.players.length === 0 || now - room.lastActivity > ROOM_TTL_MS) cleanupRoom(room);
+    const someoneHere = room.spectators.size > 0 || room.players.some((p) => p.human && p.connected);
+    if (someoneHere) room.lastHumanSeen = now;
+    if (
+      room.players.length === 0 ||
+      now - room.lastActivity > ROOM_TTL_MS ||
+      now - room.lastHumanSeen > ROOM_TTL_MS
+    ) {
+      cleanupRoom(room);
+    }
   }
 }, 60_000);
 

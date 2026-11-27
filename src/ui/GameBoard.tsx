@@ -3,8 +3,14 @@ import type { ReactNode } from 'react';
 import { DESI_TOKENS } from '../data/boardData.ts';
 import type { GameState, Player } from '../engine/types.ts';
 import { Tile } from './Tile.tsx';
+import { playSound } from '../utils/soundEffects.ts';
+
 
 const TOKEN_EMOJI: Record<string, string> = Object.fromEntries(DESI_TOKENS.map((t) => [t.id, t.emoji]));
+
+// Corner tiles are 1.5x the size of a normal tile (weights of the 11 grid tracks).
+const CORNER = 1.5;
+const TOTAL = 9 + 2 * CORNER;
 
 function cellFor(tileId: number): { row: number; col: number } {
   if (tileId <= 10) return { row: 11, col: 11 - tileId };
@@ -13,13 +19,19 @@ function cellFor(tileId: number): { row: number; col: number } {
   return { row: tileId - 29, col: 11 };
 }
 
-const CELL = 'calc((100% - 26px) / 11)';
+/** Center of grid track i (1..11) as a fraction of the usable board size. */
+function trackCenter(i: number): number {
+  const before = i === 1 ? 0 : CORNER + (i - 2);
+  const w = i === 1 || i === 11 ? CORNER : 1;
+  return (before + w / 2) / TOTAL;
+}
 
 function tileCenter(tileId: number): { left: string; top: string } {
   const { row, col } = cellFor(tileId);
+  // 26px = 2*3px padding + 10 gaps * 2px
   return {
-    left: `calc(3px + ${col - 0.5} * ${CELL} + ${col - 1} * 2px)`,
-    top: `calc(3px + ${row - 0.5} * ${CELL} + ${row - 1} * 2px)`,
+    left: `calc(3px + ${trackCenter(col)} * (100% - 26px) + ${col - 1} * 2px)`,
+    top: `calc(3px + ${trackCenter(row)} * (100% - 26px) + ${row - 1} * 2px)`,
   };
 }
 
@@ -54,11 +66,12 @@ function AnimatedToken({
     const backward = (start - target + 40) % 40;
     const dir = forward <= backward ? 1 : -1;
     const steps = Math.min(forward, backward);
-    const delay = steps > 8 ? 150 : 240;
+    const delay = steps > 8 ? 450 : 650;
     setStepMs(delay);
     const id = window.setInterval(() => {
       posRef.current = (posRef.current + dir + 40) % 40;
       setPos(posRef.current);
+      playSound('step');
       if (posRef.current === target) window.clearInterval(id);
     }, delay);
     return () => window.clearInterval(id);
@@ -66,7 +79,7 @@ function AnimatedToken({
 
   const { left, top } = tileCenter(pos);
   const { dx, dy } = tokenOffset(slot, count);
-  const size = 'clamp(18px, 2.9cqw, 34px)';
+  const size = 'clamp(20px, 3.2cqw, 38px)';
 
   return (
     <span
@@ -76,7 +89,7 @@ function AnimatedToken({
         top,
         width: size,
         height: size,
-        fontSize: 'clamp(11px, 1.85cqw, 22px)',
+        fontSize: 'clamp(12px, 2cqw, 24px)',
         background: 'rgba(0,0,0,0.92)',
         boxShadow: `0 0 0 2px ${player.color}, 0 3px 8px rgba(0,0,0,0.7)${
           isCurrent ? ', 0 0 12px 3px rgba(242,193,78,0.85)' : ''
@@ -116,6 +129,8 @@ export function GameBoard({
     counts.set(p.position, slot + 1);
   }
 
+  const tracks = `minmax(0, ${CORNER}fr) repeat(9, minmax(0, 1fr)) minmax(0, ${CORNER}fr)`;
+
   return (
     <div
       className="relative mx-auto"
@@ -123,7 +138,7 @@ export function GameBoard({
     >
       <div
         className="animate-board-in grid aspect-square w-full gap-[2px] rounded-xl bg-feltdark/80 p-[3px] shadow-2xl ring-1 ring-white/10"
-        style={{ gridTemplateColumns: 'repeat(11, minmax(0, 1fr))', gridTemplateRows: 'repeat(11, minmax(0, 1fr))' }}
+        style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks }}
       >
         {Array.from({ length: 40 }, (_, id) => {
           const { row, col } = cellFor(id);

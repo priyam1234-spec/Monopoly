@@ -6,11 +6,15 @@ import type { GameState, PlayerId } from './types.ts';
 type ManageKind = 'BUILD' | 'SELL' | 'MORTGAGE' | 'UNMORTGAGE';
 
 /** Who may manage properties right now. null = allowed. */
+/** Who may manage properties right now. null = allowed. */
 export function checkManagePhase(s: GameState, playerId: PlayerId, kind: ManageKind): string | null {
   const player = s.players.find((p) => p.id === playerId);
   if (!player || player.bankrupt) return 'Not an active player';
   const k = s.phase.kind;
-  if (k === 'AWAIT_ROLL' || k === 'AWAIT_END') return null;
+  if (k === 'AWAIT_ROLL' || k === 'AWAIT_END') {
+    // Only the player whose turn it is may manage their properties.
+    return s.players[s.currentIdx]?.id === playerId ? null : 'Not your turn';
+  }
   if (k === 'DEBT' && (kind === 'SELL' || kind === 'MORTGAGE') && s.debtQueue[0]?.debtorId === playerId) return null;
   return 'Not allowed right now';
 }

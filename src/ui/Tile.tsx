@@ -18,13 +18,17 @@ const ICONS: Record<string, string> = {
   luxury: '💎',
 };
 
-// UI-only display names (board data is untouched). A hyphen lets long names wrap cleanly.
+// UI-only display names (board data is untouched).
+// \u00AD is a "soft hyphen": the hyphen only appears if the name actually has to wrap.
 const SHORT_NAMES: Record<number, string> = {
   2: 'Comm. Chest',
   17: 'Comm. Chest',
   33: 'Comm. Chest',
-  3: 'Bhubanesh-war',
-  23: 'Chandi-garh',
+  3: 'Bhubanesh\u00ADwar',
+  23: 'Chandi\u00ADgarh',
+  27: 'Hyder\u00ADabad',
+  29: 'Ahmeda\u00ADbad',
+  34: 'Benga\u00ADluru',
   5: 'Chennai Central',
   15: 'Howrah Jn',
   25: 'New Delhi Stn',
@@ -41,11 +45,23 @@ const CORNER_LABEL: Record<number, string[]> = {
 
 const RENT_LABELS = ['Rent', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel'];
 
-const NAME_FS = 'clamp(7px, 1.25cqw, 14px)';
-const ABBR_FS = 'max(7px, 2cqw)';
-const PRICE_FS = 'clamp(6.5px, 1.1cqw, 12px)';
-const ICON_FS = 'clamp(10px, 1.7cqw, 20px)';
-const CORNER_ICON_FS = 'clamp(14px, 3cqw, 32px)';
+// Text sizes (all scale with the board width)
+const NAME_FS = 'clamp(8px, 1.5cqw, 17px)';
+const ABBR_FS = 'max(8px, 2.2cqw)';
+const PRICE_FS = 'clamp(8px, 1.45cqw, 16px)';
+const ICON_FS = 'clamp(11px, 1.9cqw, 22px)';
+const CORNER_ICON_FS = 'clamp(18px, 4cqw, 44px)';
+const CORNER_FS = 'clamp(10px, 2cqw, 22px)';
+
+type Side = 'corner' | 'bottom' | 'left' | 'top' | 'right';
+
+function sideOf(id: number): Side {
+  if (id % 10 === 0) return 'corner';
+  if (id < 10) return 'bottom';
+  if (id < 20) return 'left';
+  if (id < 30) return 'top';
+  return 'right';
+}
 
 /** Where the hover card appears, so it never runs off the board edge. */
 function tipPosition(id: number): string {
@@ -118,10 +134,23 @@ export function Tile({
   const ps = state.props[tileId];
   const owner = ps?.ownerId ? state.players.find((p) => p.id === ps.ownerId) : null;
   const color = tileColor(tile);
-  const corner = tileId % 10 === 0;
+  const side = sideOf(tileId);
+  const sideways = side === 'left' || side === 'right';
   const label = SHORT_NAMES[tileId] ?? tile.name;
   const abbr = tile.type === 'PROPERTY' ? label.replace(/[^A-Za-z]/g, '').slice(0, 3) : '';
-  const bg = heatmap && owner ? `${owner.color}55` : 'rgba(14,14,17,0.9)';
+  const bg = heatmap && owner ? `${owner.color}55` : 'rgba(14,14,17,0.92)';
+
+  // Where the color band sits (always on the inner edge, facing the board center):
+  //   top row: band at the bottom   bottom row: band at the top
+  //   left column: band on the right   right column: band on the left
+  const wrapClass =
+    side === 'top' ? 'flex-col' : side === 'bottom' ? 'flex-col-reverse' : side === 'left' ? 'flex-row' : 'flex-row-reverse';
+
+  const priceEl = isOwnable(tile) ? (
+    <span className="tile-price text-center font-semibold leading-none text-gold" style={{ fontSize: PRICE_FS }}>
+      {formatMoney(tile.price)}
+    </span>
+  ) : null;
 
   return (
     <div className="group relative h-full w-full hover:z-40">
@@ -130,11 +159,57 @@ export function Tile({
         onClick={() => onSelect(tileId)}
         aria-label={tile.name}
         style={{ ...style, background: bg, borderColor: owner ? owner.color : 'rgba(255,255,255,0.1)' }}
-        className={`relative flex h-full w-full flex-col overflow-hidden rounded-[4px] text-left transition duration-150 hover:brightness-125 active:scale-[0.97] ${
+        className={`relative block h-full w-full overflow-hidden rounded-[5px] text-left transition duration-150 hover:brightness-125 active:scale-[0.97] ${
           owner ? 'border-2' : 'border'
         } ${tile.isHomeTurf ? 'ring-1 ring-gold' : ''}`}
       >
-        {color && <div className="w-full shrink-0" style={{ background: color, height: 'clamp(5px, 1.1cqw, 12px)' }} />}
+        {side === 'corner' ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-[2px] text-center">
+            {tile.icon && (
+              <span className="leading-none" style={{ fontSize: CORNER_ICON_FS }}>
+                {ICONS[tile.icon]}
+              </span>
+            )}
+            <span className="font-display font-extrabold uppercase leading-[1.05] text-ink" style={{ fontSize: CORNER_FS }}>
+              {CORNER_LABEL[tileId].map((l) => (
+                <span key={l} className="block">
+                  {l}
+                </span>
+              ))}
+            </span>
+          </div>
+        ) : (
+          <div className={`absolute inset-0 flex ${wrapClass}`}>
+            {/* top/bottom tiles: price sits on the outer edge */}
+            {!sideways && priceEl && <div className="shrink-0 py-[3px] text-center">{priceEl}</div>}
+
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-[2px] px-[3px] py-[1px] text-center">
+              {tile.icon && (
+                <span className="leading-none" style={{ fontSize: ICON_FS }}>
+                  {ICONS[tile.icon] ?? '•'}
+                </span>
+              )}
+              <span
+                className="tile-full font-bold leading-[1.1] text-ink"
+                style={{ fontSize: NAME_FS, overflowWrap: 'anywhere', hyphens: 'manual' }}
+              >
+                {label}
+              </span>
+              <span className="tile-abbr font-bold uppercase leading-none text-ink" style={{ fontSize: ABBR_FS }}>
+                {abbr}
+              </span>
+              {/* left/right tiles: price goes under the name */}
+              {sideways && priceEl}
+              {ps?.buildings ? (
+                <span key={ps.buildings} className="animate-pop leading-none" style={{ fontSize: 'clamp(10px, 1.5cqw, 17px)' }}>
+                  {ps.buildings === 5 ? '🏨' : `🏠${ps.buildings}`}
+                </span>
+              ) : null}
+            </div>
+
+            {color && <div className="shrink-0" style={{ flex: '0 0 clamp(6px, 1.4cqw, 16px)', background: color }} />}
+          </div>
+        )}
 
         {ps?.mortgaged && (
           <div
@@ -142,39 +217,6 @@ export function Tile({
             style={{ backgroundImage: 'repeating-linear-gradient(45deg, rgba(0,0,0,0.55) 0 4px, transparent 4px 8px)' }}
           />
         )}
-
-        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[1px] px-[3px] py-[2px] text-center">
-          {corner ? (
-            <>
-              {tile.icon && <span className="leading-none" style={{ fontSize: CORNER_ICON_FS }}>{ICONS[tile.icon]}</span>}
-              <span className="font-display font-extrabold uppercase leading-[1.05] text-ink" style={{ fontSize: NAME_FS }}>
-                {CORNER_LABEL[tileId].map((l) => (
-                  <span key={l} className="block">{l}</span>
-                ))}
-              </span>
-            </>
-          ) : (
-            <>
-              {tile.icon && <span className="leading-none" style={{ fontSize: ICON_FS }}>{ICONS[tile.icon] ?? '•'}</span>}
-              <span className="tile-full w-full font-bold leading-[1.1] text-ink" style={{ fontSize: NAME_FS, overflowWrap: 'anywhere' }}>
-                {label}
-              </span>
-              <span className="tile-abbr font-bold uppercase leading-none text-ink" style={{ fontSize: ABBR_FS }}>
-                {abbr}
-              </span>
-              {isOwnable(tile) && (
-                <span className="tile-price font-semibold leading-none text-gold" style={{ fontSize: PRICE_FS }}>
-                  {formatMoney(tile.price)}
-                </span>
-              )}
-            </>
-          )}
-          {ps?.buildings ? (
-            <span key={ps.buildings} className="animate-pop leading-none" style={{ fontSize: 'clamp(9px, 1.4cqw, 16px)' }}>
-              {ps.buildings === 5 ? '🏨' : `🏠${ps.buildings}`}
-            </span>
-          ) : null}
-        </div>
 
         {owner && (
           <span

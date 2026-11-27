@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { LocalConfig } from './ui/types.ts';
+import { ConnectionBanner } from './ui/ConnectionBanner.tsx';
 import { GameScreen } from './ui/GameScreen.tsx';
 import { Lobby } from './ui/Lobby.tsx';
 import { OnlineLobby } from './ui/OnlineLobby.tsx';
 import { Skyline } from './ui/Skyline.tsx';
 import { useLocalGame } from './ui/useLocalGame.ts';
-import { useOnlineGame } from './net/useOnlineGame.ts';
+import { loadSession, useOnlineGame } from './net/useOnlineGame.ts';
 import { loadMutePreference, unlockAudio } from './utils/soundEffects.ts';
 
 type Screen = 'menu' | 'local-setup' | 'local-game' | 'online';
@@ -61,7 +62,7 @@ function LocalGame({ config, onExit }: { config: LocalConfig; onExit: () => void
 function OnlineMode({ onBack }: { onBack: () => void }) {
   const online = useOnlineGame();
 
-  if (online.lobby?.started && online.state && online.playerId) {
+  if (online.lobby?.started && online.state && (online.playerId || online.spectator)) {
     return (
       <GameScreen
         state={online.state}
@@ -69,9 +70,12 @@ function OnlineMode({ onBack }: { onBack: () => void }) {
         error={online.error}
         dispatch={online.dispatch}
         thinking={false}
-        viewerId={online.playerId}
+        viewerId={online.playerId ?? '__spectator__'}
         allowAll={false}
         title={`Room ${online.lobby.code}`}
+        spectator={online.spectator}
+        spectatorCount={online.lobby.spectators}
+        banner={<ConnectionBanner connected={online.connected} lobby={online.lobby} snapAt={online.snapAt} />}
         onExit={() => {
           online.leave();
           onBack();
@@ -86,7 +90,8 @@ function OnlineMode({ onBack }: { onBack: () => void }) {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('menu');
+  // If this browser was in an online room (refresh, closed tab), go straight back to it.
+  const [screen, setScreen] = useState<Screen>(() => (loadSession() ? 'online' : 'menu'));
   const [config, setConfig] = useState<LocalConfig | null>(null);
 
   useEffect(() => {

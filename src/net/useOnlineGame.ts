@@ -9,6 +9,17 @@ import { socket } from './socket.ts';
 
 const MAX_FEED = 80;
 
+export const loadSession = (): boolean => {
+  try {
+    const raw = localStorage.getItem('DESI_CHAOS_SESSION');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { code?: string; playerId?: string; token?: string };
+    return Boolean(parsed.code && parsed.playerId && parsed.token);
+  } catch {
+    return false;
+  }
+};
+
 export interface Reaction {
   id: number;
   playerId: string;
@@ -137,6 +148,29 @@ export function useOnlineGame() {
     versionRef.current = -1;
   }, []);
 
+  const spectate = async (code: string, name?: string) => {
+    const res = await emitAck('room:spectate', { code, name });
+    if (!res.ok) throw new Error(res.error ?? 'Could not spectate');
+  };
+
+  const cancelRestore = () => {
+    // Session restore is server-driven via room:snapshot; nothing local to cancel.
+    setPlayerId(null);
+  };
+
+  const loadSession = () => {
+    try {
+      const raw = localStorage.getItem('DESI_CHAOS_SESSION');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { code?: string; playerId?: string; token?: string };
+      return Boolean(parsed.code && parsed.playerId && parsed.token);
+    } catch {
+      return false;
+    }
+  };
+
+  const snapAt = Date.now();
+
   return {
     connected,
     lobby,
@@ -155,5 +189,11 @@ export function useOnlineGame() {
     react,
     leave,
     clearError: () => setError(null),
+    loadSession,
+    spectator: false,
+    restoring: false,
+    snapAt,
+    spectate,
+    cancelRestore,
   };
 }

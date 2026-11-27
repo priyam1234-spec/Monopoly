@@ -15,7 +15,7 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const { lobby, playerId, connected } = online;
+  const { lobby, playerId, connected, spectator, restoring, error } = online;
   const isHost = !!lobby && lobby.hostId === playerId;
 
   const doCreate = async () => {
@@ -28,6 +28,30 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
     await online.joinRoom(code, name, tokenId, color);
     setBusy(false);
   };
+  const doSpectate = async () => {
+    setBusy(true);
+    await online.spectate(code, name);
+    setBusy(false);
+  };
+
+  if (!lobby && restoring) {
+    return (
+      <div className="mx-auto max-w-md p-4">
+        <div className="panel space-y-3 p-6 text-center">
+          <div className="text-4xl">🔄</div>
+          <h1 className="font-display text-xl font-extrabold text-gold">Rejoining your game…</h1>
+          <p className="text-sm text-white/60">
+            {connected
+              ? 'Getting you back to your seat.'
+              : 'Connecting to the server. This can take up to a minute if it was asleep.'}
+          </p>
+          <button className="btn-ghost w-full" onClick={online.cancelRestore}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!lobby) {
     return (
@@ -41,6 +65,15 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
             {connected ? 'Connected' : 'Offline'}
           </span>
         </div>
+
+        {error && (
+          <div className="mb-3 flex items-start justify-between gap-2 rounded-xl border border-red-400/30 bg-red-700/30 px-3 py-2 text-sm text-red-100">
+            <span>{error}</span>
+            <button className="text-red-200/70 hover:text-white" onClick={online.clearError} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
 
         <div className="panel space-y-3 p-4">
           <div className="text-xs text-white/50">Pick your identity</div>
@@ -92,6 +125,13 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
                   Join
                 </button>
               </div>
+              <button
+                className="btn-ghost mt-2 w-full !py-1 text-xs"
+                disabled={busy || !connected || code.length !== 4}
+                onClick={doSpectate}
+              >
+                👀 Just watch (spectate)
+              </button>
             </div>
           </div>
         </div>
@@ -110,13 +150,27 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
           <div className="font-mono text-2xl font-extrabold tracking-[0.3em] text-gold">{lobby.code}</div>
         </div>
         <span className={`chip ${connected ? 'bg-emerald-600/30 text-emerald-200' : 'bg-red-600/30 text-red-200'}`}>
-          {connected ? 'Live' : 'Offline'}
+          {connected ? 'Live' : 'Reconnecting…'}
         </span>
       </div>
 
+      {error && (
+        <div className="mb-3 flex items-start justify-between gap-2 rounded-xl border border-red-400/30 bg-red-700/30 px-3 py-2 text-sm text-red-100">
+          <span>{error}</span>
+          <button className="text-red-200/70 hover:text-white" onClick={online.clearError} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="panel space-y-3 p-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-bold">Players ({lobby.players.length}/6)</h2>
+          <h2 className="font-bold">
+            Players ({lobby.players.length}/6)
+            {lobby.spectators > 0 && (
+              <span className="ml-2 text-xs font-normal text-white/50">👀 {lobby.spectators} watching</span>
+            )}
+          </h2>
           {isHost && !lobby.started && (
             <div className="flex items-center gap-2">
               <select
@@ -135,6 +189,12 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
           )}
         </div>
 
+        {spectator && (
+          <div className="rounded-lg bg-sky-500/15 px-3 py-2 text-sm text-sky-100">
+            👀 You're spectating. The game will appear here when the host starts it.
+          </div>
+        )}
+
         <div className="space-y-2">
           {lobby.players.map((p) => (
             <div key={p.id} className="flex items-center gap-2 rounded-xl bg-black/25 p-2">
@@ -144,7 +204,8 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
               </span>
               {p.isHost && <span className="chip bg-gold/20 text-gold">Host</span>}
               {p.isBot && <span className="chip bg-white/10 text-white/60">{p.level}</span>}
-              {!p.connected && !p.isBot && <span className="chip bg-red-600/30 text-red-200">Away</span>}
+              {p.awaySecs !== null && <span className="chip bg-red-600/30 text-red-200">Reconnecting…</span>}
+              {!p.connected && !p.isBot && p.awaySecs === null && <span className="chip bg-red-600/30 text-red-200">Away</span>}
               {isHost && !lobby.started && !p.isHost && (
                 <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => online.removePlayer(p.id)}>
                   ✕
@@ -223,7 +284,7 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
         {lobby.started ? (
           <div className="text-center text-sm text-white/60">Game in progress — waiting for the board…</div>
         ) : isHost ? (
-          <button className="btn-primary w-full" disabled={lobby.players.length < 2} onClick={online.start}>
+          <button className="btn-primary w-full" disabled={lobby.players.length < 2} onClick={() => void online.start()}>
             Start game 🎲
           </button>
         ) : (
@@ -233,4 +294,3 @@ export function OnlineLobby({ online, onBack }: { online: Online; onBack: () => 
     </div>
   );
 }
-

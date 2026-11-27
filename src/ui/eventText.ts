@@ -1,5 +1,6 @@
 import { formatMoney, getTile } from '../data/boardData.ts';
 import type { DeckName, GameEvent, GameState, PaymentReason } from '../engine/types.ts';
+import type { SoundName } from '../utils/soundEffects.ts';
 
 export interface FeedEntry {
   id: number;
@@ -7,6 +8,10 @@ export interface FeedEntry {
   tone: 'neutral' | 'good' | 'bad' | 'jail';
   /** Present for CARD_DRAWN events so the UI can pop the card up. */
   card?: { deck: DeckName; title: string; text: string };
+  /** Sound to play when this entry appears. */
+  sound?: SoundName;
+  /** Set on turn-start entries so the UI can ping only the right player. */
+  playerId?: string;
 }
 
 const nameOf = (s: GameState, id: string): string => s.players.find((p) => p.id === id)?.name ?? id;
@@ -29,18 +34,28 @@ const PAYMENT_LABELS: Record<PaymentReason, string> = {
   TRADE: 'trade',
 };
 
+// These payments already have their own sound (buy / build / auction), so skip the coin sound.
+const SILENT_PAYMENTS = new Set<PaymentReason>(['BUY', 'BUILD', 'AUCTION']);
+
+function paymentSound(reason: PaymentReason, to: string): SoundName | undefined {
+  if (reason === 'GO') return 'go';
+  if (SILENT_PAYMENTS.has(reason)) return undefined;
+  return to === 'BANK' ? 'pay' : 'coin';
+}
+
 export function describeEvent(event: GameEvent, s: GameState, index: number): FeedEntry | null {
   const tone = 'neutral' as FeedEntry['tone'];
   switch (event.type) {
     case 'OPENING_ROLLS':
-      return { id: index, text: 'Turn order decided by the opening rolls.', tone };
+      return { id: index, text: 'Turn order decided by the opening rolls.', tone, sound: 'dice' };
     case 'TURN_STARTED':
-      return { id: index, text: `${nameOf(s, event.playerId)}'s turn.`, tone };
+      return { id: index, text: `${nameOf(s, event.playerId)}'s turn.`, tone, sound: 'turn', playerId: event.playerId };
     case 'DICE':
       return {
         id: index,
         text: `${nameOf(s, event.playerId)} rolled ${event.dice[0]} + ${event.dice[1]}${event.doubles ? ' (doubles!)' : ''}.`,
         tone,
+        sound: 'dice',
       };
     case 'MOVED':
       return {
@@ -55,15 +70,26 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
           event.to === 'BANK' ? 'the Bank' : nameOf(s, event.to)
         } ${formatMoney(event.amount)} (${PAYMENT_LABELS[event.reason]}).`,
         tone: event.to === 'BANK' ? 'bad' : 'good',
+        sound: paymentSound(event.reason, event.to),
       };
     case 'BOUGHT':
-      return { id: index, text: `${nameOf(s, event.playerId)} bought ${getTile(event.tileId).name} for ${formatMoney(event.price)}.`, tone: 'good' };
+      return {
+        id: index,
+        text: `${nameOf(s, event.playerId)} bought ${getTile(event.tileId).name} for ${formatMoney(event.price)}.`,
+        tone: 'good',
+        sound: 'buy',
+      };
     case 'AUCTION_STARTED':
-      return { id: index, text: `Auction started for ${getTile(event.tileId).name}.`, tone };
+      return { id: index, text: `Auction started for ${getTile(event.tileId).name}.`, tone, sound: 'auction' };
     case 'AUCTION_BID':
-      return { id: index, text: `${nameOf(s, event.playerId)} bid ${formatMoney(event.amount)}.`, tone };
+      return { id: index, text: `${nameOf(s, event.playerId)} bid ${formatMoney(event.amount)}.`, tone, sound: 'bid' };
     case 'AUCTION_WON':
-      return { id: index, text: `${nameOf(s, event.playerId)} won ${getTile(event.tileId).name} for ${formatMoney(event.amount)}.`, tone: 'good' };
+      return {
+        id: index,
+        text: `${nameOf(s, event.playerId)} won ${getTile(event.tileId).name} for ${formatMoney(event.amount)}.`,
+        tone: 'good',
+        sound: 'buy',
+      };
     case 'AUCTION_NO_SALE':
       return { id: index, text: `No bids for ${getTile(event.tileId).name}; it stays with the Bank.`, tone };
     case 'CARD_DRAWN':
@@ -72,16 +98,18 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
         text: `${nameOf(s, event.playerId)} drew “${event.title}”.`,
         tone,
         card: { deck: event.deck, title: event.title, text: event.text },
+        sound: 'card',
       };
     case 'SENT_TO_JAIL':
-      return { id: index, text: `${nameOf(s, event.playerId)} was sent to Jail.`, tone: 'jail' };
+      return { id: index, text: `${nameOf(s, event.playerId)} was sent to Jail.`, tone: 'jail', sound: 'jail' };
     case 'LEFT_JAIL':
-      return { id: index, text: `${nameOf(s, event.playerId)} left Jail (${event.how.toLowerCase()}).`, tone: 'good' };
+      return { id: index, text: `${nameOf(s, event.playerId)} left Jail (${event.how.toLowerCase()}).`, tone: 'good', sound: 'free' };
     case 'BUILT':
       return {
         id: index,
         text: `${nameOf(s, event.playerId)} built ${event.level === 5 ? 'a hotel' : 'a house'} on ${getTile(event.tileId).name}.`,
         tone: 'good',
+        sound: 'build',
       };
     case 'SOLD_BUILDING':
       return { id: index, text: `${nameOf(s, event.playerId)} sold a building on ${getTile(event.tileId).name}.`, tone };
@@ -90,11 +118,11 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
     case 'UNMORTGAGED':
       return { id: index, text: `${nameOf(s, event.playerId)} cleared the mortgage on ${getTile(event.tileId).name}.`, tone: 'good' };
     case 'DEBT_STARTED':
-      return { id: index, text: `${nameOf(s, event.debtorId)} must raise ${formatMoney(event.total)}.`, tone: 'bad' };
+      return { id: index, text: `${nameOf(s, event.debtorId)} must raise ${formatMoney(event.total)}.`, tone: 'bad', sound: 'debt' };
     case 'BANKRUPT':
-      return { id: index, text: `${nameOf(s, event.playerId)} is bankrupt!`, tone: 'bad' };
+      return { id: index, text: `${nameOf(s, event.playerId)} is bankrupt!`, tone: 'bad', sound: 'bankrupt' };
     case 'GAME_OVER':
-      return { id: index, text: `${nameOf(s, event.winnerId)} wins the game! 🎉`, tone: 'good' };
+      return { id: index, text: `${nameOf(s, event.winnerId)} wins the game! 🎉`, tone: 'good', sound: 'win' };
     default:
       return null;
   }

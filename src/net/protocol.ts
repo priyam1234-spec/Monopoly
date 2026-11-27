@@ -10,6 +10,10 @@ export interface LobbyPlayer {
   level: BotLevel;
   connected: boolean;
   isHost: boolean;
+  /** Seconds left before a bot takes over this disconnected player's seat (null when not away). */
+  awaySecs: number | null;
+  /** True while a bot is playing on behalf of a human who left or timed out. */
+  botCover: boolean;
 }
 
 export interface LobbySnapshot {
@@ -18,6 +22,8 @@ export interface LobbySnapshot {
   players: LobbyPlayer[];
   started: boolean;
   houseRules: HouseRules;
+  /** Number of people watching the room. */
+  spectators: number;
 }
 
 export interface RoomSnapshot {
@@ -33,6 +39,9 @@ export interface Ack {
   error?: string;
   code?: string;
   playerId?: string;
+  /** Secret used to reclaim your seat after a disconnect or refresh. */
+  token?: string;
+  spectator?: boolean;
 }
 
 export interface CreatePayload {
@@ -45,6 +54,17 @@ export interface JoinPayload extends CreatePayload {
   code: string;
 }
 
+export interface RejoinPayload {
+  code: string;
+  playerId: string;
+  token: string;
+}
+
+export interface SpectatePayload {
+  code: string;
+  name?: string;
+}
+
 export interface AddBotPayload {
   level: BotLevel;
   name?: string;
@@ -52,15 +72,24 @@ export interface AddBotPayload {
   color?: string;
 }
 
+export interface KickedPayload {
+  message: string;
+  /** false when the seat simply moved to another tab (so the saved session must be kept). */
+  clearSession: boolean;
+}
+
 export interface ServerToClientEvents {
   'room:snapshot': (snapshot: RoomSnapshot) => void;
   'room:error': (message: string) => void;
+  'room:kicked': (payload: KickedPayload) => void;
   reaction: (payload: { playerId: string; emoji: string }) => void;
 }
 
 export interface ClientToServerEvents {
   'room:create': (payload: CreatePayload, ack: (res: Ack) => void) => void;
   'room:join': (payload: JoinPayload, ack: (res: Ack) => void) => void;
+  'room:rejoin': (payload: RejoinPayload, ack: (res: Ack) => void) => void;
+  'room:spectate': (payload: SpectatePayload, ack: (res: Ack) => void) => void;
   'room:leave': () => void;
   'lobby:addBot': (payload: AddBotPayload, ack: (res: Ack) => void) => void;
   'lobby:removePlayer': (payload: { playerId: string }, ack: (res: Ack) => void) => void;

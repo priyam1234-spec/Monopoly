@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { DESI_TOKENS, formatMoney, getTile, isOwnable } from '../data/boardData.ts';
 import type { Action, GameState, PlayerId } from '../engine/types.ts';
-import { isMuted, setMuted } from '../utils/soundEffects.ts';
+import { isMuted, playSound, queueSound, setMuted } from '../utils/soundEffects.ts';
 import { ActivityFeed, TONE } from './ActivityFeed.tsx';
 import { ActionBar } from './ActionBar.tsx';
 import { CardDrawModal } from './CardDrawModal.tsx';
@@ -74,6 +75,9 @@ export function GameScreen({
   onExit,
   reactions,
   onReact,
+  spectator = false,
+  spectatorCount = 0,
+  banner,
 }: {
   state: GameState;
   feed: FeedEntry[];
@@ -86,6 +90,11 @@ export function GameScreen({
   onExit: () => void;
   reactions?: Array<{ id: number; playerId: string; emoji: string }>;
   onReact?: (emoji: string) => void;
+  /** Watching only: no HUD, no action buttons. */
+  spectator?: boolean;
+  spectatorCount?: number;
+  /** Shown under the header (connection / away notices). */
+  banner?: ReactNode;
 }) {
   const [heatmap, setHeatmap] = useState(false);
   const [listView, setListView] = useState(false);
@@ -105,19 +114,58 @@ export function GameScreen({
 
   const closeCard = useCallback(() => setActiveCard(null), []);
 
+  // Sound effects: play a sound for each new feed entry (works for local, bots and online opponents)
+  const lastSoundId = useRef<number | null>(null);
+  useEffect(() => {
+    const last = feed[feed.length - 1];
+    if (lastSoundId.current === null) {
+      // first run: don't replay history
+      lastSoundId.current = last ? last.id : -1;
+      return;
+    }
+    if (!last) return;
+    const seen = lastSoundId.current;
+    lastSoundId.current = last.id;
+    if (last.id < seen) return;
+    for (const entry of feed) {
+      if (entry.id <= seen || !entry.sound) continue;
+      if (entry.sound === 'turn') {
+        // ping only when it's a human's turn (online: only your own turn)
+        const p = state.players.find((x) => x.id === entry.playerId);
+        if (!p || p.isBot || (!allowAll && p.id !== viewerId)) continue;
+      }
+      queueSound(entry.sound);
+    }
+  }, [feed, state.players, allowAll, viewerId]);
+
+  useEffect(() => {
+    if (error) playSound('error');
+  }, [error]);
+
   const current = state.players[state.currentIdx];
   const phase = state.phase;
   const winner = phase.kind === 'GAME_OVER' ? state.players.find((p) => p.id === phase.winnerId) : null;
   const selectedTile = selectedTileId !== null ? getTile(selectedTileId) : null;
 
+  const hud = spectator ? (
+    <div className="panel p-3 text-sm text-white/70">
+      <div className="font-display text-base font-bold text-sky-200">👀 Spectating</div>
+      <p className="mt-1 text-xs">You can watch and send reactions. Tap any tile to see its details.</p>
+    </div>
+  ) : (
+    <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
+  );
+
   return (
     <div className="min-h-screen p-2 sm:p-4">
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-lg font-extrabold tracking-tight text-gold sm:text-2xl">{title}</h1>
           <span key={current.id} className="animate-pop chip bg-white/10 text-white/70">
             {TOKEN_EMOJI[current.tokenId]} {current.name}'s turn
           </span>
+          {spectator && <span className="chip bg-sky-500/20 text-sky-200">👀 Spectating</span>}
+          {spectatorCount > 0 && <span className="chip bg-white/10 text-white/60">👀 {spectatorCount} watching</span>}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <button className="btn-ghost !py-1" onClick={() => setHeatmap((v) => !v)}>
@@ -146,15 +194,15 @@ export function GameScreen({
             </div>
           )}
           <button className="btn-danger !py-1" onClick={onExit}>
-            Exit
+            {spectator ? 'Stop watching' : 'Exit'}
           </button>
         </div>
       </header>
 
+      {banner}
+
       <div className="grid gap-2 lg:grid-cols-[250px_minmax(0,1fr)_280px] lg:gap-3">
-        <div className="order-2 hidden min-h-0 lg:order-1 lg:block">
-          <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
-        </div>
+        <div className="order-2 hidden min-h-0 lg:order-1 lg:block">{hud}</div>
 
         <div className="order-1 flex min-w-0 flex-col gap-2 lg:order-2">
           {listView ? (
@@ -182,11 +230,19 @@ export function GameScreen({
                   </div>
                   <Dice dice={state.turn.lastDice} rolling={thinking} />
                   <div className="w-full flex-1 overflow-y-auto">
-                    <ActionBar state={state} viewerId={viewerId} allowAll={allowAll} dispatch={dispatch} thinking={thinking} />
-                    {state.tradeOffer && (
-                      <div className="mt-2">
-                        <TradeOfferPanel state={state} viewerId={viewerId} allowAll={allowAll} dispatch={dispatch} />
+                    {spectator ? (
+                      <div className="mt-2 rounded-lg bg-black/30 p-3 text-center text-xs text-white/70 sm:text-sm">
+                        👀 Watching. {current.name} is playing.
                       </div>
+                    ) : (
+                      <>
+                        <ActionBar state={state} viewerId={viewerId} allowAll={allowAll} dispatch={dispatch} thinking={thinking} />
+                        {state.tradeOffer && (
+                          <div className="mt-2">
+                            <TradeOfferPanel state={state} viewerId={viewerId} allowAll={allowAll} dispatch={dispatch} />
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                   <div className="text-center text-[10px] text-white/50">
@@ -197,13 +253,11 @@ export function GameScreen({
             />
           )}
 
-          <div className="lg:hidden">
-            <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
-          </div>
+          <div className="lg:hidden">{hud}</div>
         </div>
 
         <div className="order-3 flex min-h-0 flex-col gap-2">
-          <OpponentStrip state={state} viewerId={viewerId} onOpen={setOpponentId} />
+          <OpponentStrip state={state} viewerId={viewerId} onOpen={spectator ? () => {} : setOpponentId} />
           <div className="lg:max-h-[45vh] lg:overflow-y-auto">
             <ActivityFeed feed={feed} />
           </div>
@@ -232,7 +286,7 @@ export function GameScreen({
 
       {activeCard && <CardDrawModal key={activeCard.id} entry={activeCard} onClose={closeCard} />}
 
-      {opponentId && (
+      {opponentId && !spectator && (
         <OpponentDrawer
           state={state}
           viewerId={viewerId}
