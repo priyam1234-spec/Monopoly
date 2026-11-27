@@ -9,10 +9,10 @@ import { CardDrawModal } from './CardDrawModal.tsx';
 import { DeedPreview } from './DeedPreview.tsx';
 import { Dice } from './Dice.tsx';
 import { GameBoard } from './GameBoard.tsx';
-import { HUD } from './HUD.tsx';
 import { OpponentDrawer } from './OpponentDrawer.tsx';
-import { OpponentStrip } from './OpponentStrip.tsx';
+import { PlayerPanel } from './PlayerPanel.tsx';
 import { TradeOfferPanel } from './TradeOfferPanel.tsx';
+import { MyProperties } from './MyProperties.tsx';
 import type { FeedEntry } from './eventText.ts';
 
 const TOKEN_EMOJI: Record<string, string> = Object.fromEntries(DESI_TOKENS.map((t) => [t.id, t.emoji]));
@@ -34,7 +34,7 @@ function EventToast({ feed }: { feed: FeedEntry[] }) {
 
 function TileList({ state, onSelect }: { state: GameState; onSelect: (id: number) => void }) {
   return (
-    <div className="panel max-h-[70vh] overflow-y-auto p-2 text-xs">
+    <div className="panel max-h-[70vh] w-full overflow-y-auto p-2 text-xs">
       {Array.from({ length: 40 }, (_, id) => {
         const tile = getTile(id);
         const ps = state.props[id];
@@ -153,16 +153,19 @@ export function GameScreen({
       <p className="mt-1 text-xs">You can watch and send reactions. Tap any tile to see its details.</p>
     </div>
   ) : (
-    <HUD state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
+    <MyProperties state={state} viewerId={viewerId} dispatch={dispatch} onSelect={setSelectedTileId} />
   );
 
+  const isYourTurn = current.id === viewerId;
+  const turnText = isYourTurn ? 'Your turn' : `${current.name}'s turn`;
+
   return (
-    <div className="min-h-screen p-2 sm:p-4">
-      <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
+      <header className="z-20 flex shrink-0 flex-col items-center justify-between gap-2 border-b border-white/10 bg-black/60 p-2 sm:flex-row sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-lg font-extrabold tracking-tight text-gold sm:text-2xl">{title}</h1>
           <span key={current.id} className="animate-pop chip bg-white/10 text-white/70">
-            {TOKEN_EMOJI[current.tokenId]} {current.name}'s turn
+            {TOKEN_EMOJI[current.tokenId]} {turnText}
           </span>
           {spectator && <span className="chip bg-sky-500/20 text-sky-200">👀 Spectating</span>}
           {spectatorCount > 0 && <span className="chip bg-white/10 text-white/60">👀 {spectatorCount} watching</span>}
@@ -201,10 +204,12 @@ export function GameScreen({
 
       {banner}
 
-      <div className="grid gap-2 lg:grid-cols-[250px_minmax(0,1fr)_280px] lg:gap-3">
-        <div className="order-2 hidden min-h-0 lg:order-1 lg:block">{hud}</div>
+      <main className="grid flex-1 gap-3 p-2 sm:p-3 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
+        {/* LEFT: My Properties */}
+        <aside className="order-2 min-h-[300px] lg:order-1 lg:min-h-0 lg:overflow-hidden">{hud}</aside>
 
-        <div className="order-1 flex min-w-0 flex-col gap-2 lg:order-2">
+        {/* CENTER: Board */}
+        <section className="order-1 flex min-w-0 items-center justify-center lg:order-2 lg:min-h-0">
           {listView ? (
             <TileList state={state} onSelect={setSelectedTileId} />
           ) : (
@@ -226,7 +231,7 @@ export function GameScreen({
                     style={{ borderColor: current.color, boxShadow: `0 0 14px -2px ${current.color}` }}
                   >
                     <span className="text-sm sm:text-xl">{TOKEN_EMOJI[current.tokenId]}</span>
-                    {current.name}'s turn
+                    {turnText}
                   </div>
                   <Dice dice={state.turn.lastDice} rolling={thinking} />
                   <div className="w-full flex-1 overflow-y-auto">
@@ -245,24 +250,22 @@ export function GameScreen({
                       </>
                     )}
                   </div>
-                  <div className="text-center text-[10px] text-white/50">
-                    Houses {state.houseSupply} · Hotels {state.hotelSupply} · Turn {state.turnNumber}
-                  </div>
                 </div>
               }
             />
           )}
+        </section>
 
-          <div className="lg:hidden">{hud}</div>
-        </div>
-
-        <div className="order-3 flex min-h-0 flex-col gap-2">
-          <OpponentStrip state={state} viewerId={viewerId} onOpen={spectator ? () => {} : setOpponentId} />
-          <div className="lg:max-h-[45vh] lg:overflow-y-auto">
+        {/* RIGHT: Players + Activity */}
+        <aside className="order-3 flex min-h-[300px] flex-col gap-3 lg:min-h-0 lg:overflow-hidden">
+          <div className="flex min-h-[160px] flex-[2] flex-col lg:min-h-0">
+            <PlayerPanel state={state} viewerId={viewerId} onOpen={setOpponentId} />
+          </div>
+          <div className="min-h-[160px] flex-[3] overflow-y-auto lg:min-h-0">
             <ActivityFeed feed={feed} />
           </div>
-        </div>
-      </div>
+        </aside>
+      </main>
 
       {selectedTileId !== null && selectedTile && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSelectedTileId(null)}>
@@ -285,7 +288,6 @@ export function GameScreen({
       )}
 
       {activeCard && <CardDrawModal key={activeCard.id} entry={activeCard} onClose={closeCard} />}
-
       {opponentId && !spectator && (
         <OpponentDrawer
           state={state}

@@ -5,7 +5,6 @@ import type { GameState, Player } from '../engine/types.ts';
 import { Tile } from './Tile.tsx';
 import { playSound } from '../utils/soundEffects.ts';
 
-
 const TOKEN_EMOJI: Record<string, string> = Object.fromEntries(DESI_TOKENS.map((t) => [t.id, t.emoji]));
 
 // Corner tiles are 1.5x the size of a normal tile (weights of the 11 grid tracks).
@@ -57,7 +56,7 @@ function AnimatedToken({
   const target = player.position;
   const posRef = useRef(target);
   const [pos, setPos] = useState(target);
-  const [stepMs, setStepMs] = useState(140);
+  const [stepMs, setStepMs] = useState(120);
 
   useEffect(() => {
     const start = posRef.current;
@@ -66,7 +65,8 @@ function AnimatedToken({
     const backward = (start - target + 40) % 40;
     const dir = forward <= backward ? 1 : -1;
     const steps = Math.min(forward, backward);
-    const delay = steps > 8 ? 450 : 650;
+    // Faster hop for long moves, slightly slower for short ones.
+    const delay = steps > 8 ? 90 : 130;
     setStepMs(delay);
     const id = window.setInterval(() => {
       posRef.current = (posRef.current + dir + 40) % 40;
@@ -131,13 +131,19 @@ export function GameBoard({
 
   const tracks = `minmax(0, ${CORNER}fr) repeat(9, minmax(0, 1fr)) minmax(0, ${CORNER}fr)`;
 
+  // The board is always a square that fits the screen: as wide as the column,
+  // but never taller than the viewport minus the header/padding (~130px).
   return (
     <div
       className="relative mx-auto"
-      style={{ width: 'min(100%, 1100px, calc(100vh - 100px))', containerType: 'inline-size' }}
+      style={{
+        width: 'min(100%, calc(100dvh - 130px))',
+        aspectRatio: '1 / 1',
+        containerType: 'inline-size',
+      }}
     >
       <div
-        className="animate-board-in grid aspect-square w-full gap-[2px] rounded-xl bg-feltdark/80 p-[3px] shadow-2xl ring-1 ring-white/10"
+        className="animate-board-in grid h-full w-full gap-[2px] rounded-xl bg-feltdark/80 p-[3px] shadow-2xl ring-1 ring-white/10"
         style={{ gridTemplateColumns: tracks, gridTemplateRows: tracks }}
       >
         {Array.from({ length: 40 }, (_, id) => {
