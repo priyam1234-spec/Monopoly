@@ -1,0 +1,137 @@
+# Game Rules — Desi Chaos Edition
+
+Authoritative rules for `src/engine/`. Numbers live in `src/data/boardData.ts`; this file says what the engine does with them.
+
+**Rules marked ⚙️ are default decisions that fill gaps in the original spec.** The owner can change them; don't change them silently.
+
+---
+
+## 0. House-rule config (lobby toggles)
+
+The engine takes a `HouseRules` object at game start. Defaults:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `requireFullSetForBuilding` | `false` | Custom rule: you may build on any property you own without first collecting its whole colour set. `true` = standard rule (own the full unmortgaged set first). |
+| `oneBuildPerTurn` | `true` | Custom rule: a player may place at most **one** house or hotel per turn. `false` = build as many as cash/supply allow. |
+| `evenBuilding` | `false` | Custom rule: build on any owned property, in any order. `true` = standard even-building. |
+| `sellRefundPct` | `80` | Custom rule: buildings sell back at 80% of `houseCost`. Standard = 50. |
+| `freeParkingJackpot` | `false` | ⚙️ Free Parking does nothing. `true` = taxes and bank fees fill a pot, paid out to whoever lands there. |
+| `tradingAnytime` | `false` | Trades can only be proposed by the player whose turn it is (see §7). `true` = any time. |
+| `turnTimerSec` | `0` | ⚙️ `0` = off. Otherwise an AFK player's turn is auto-played by a bot after this many seconds. |
+| `startingCash` | `1500` | |
+| `auctionTimerSec` | `15` | ⚙️ Auction ends this long after the last bid. |
+
+> Note: free building lets players stack houses on one property, and the 80% refund means every building sold loses 20%, which keeps bankruptcy a real risk. If playtests show games still stalling, lower `sellRefundPct` before touching anything else.
+
+---
+
+## 1. Setup & economy
+
+- Each player starts with **M1500**. GO salary **M200**, collected when **passing or landing** on GO — never when sent to Jail, and never when moving **backwards**.
+- Turn order: everyone rolls two dice; highest total goes first, then clockwise. ⚙️ Ties re-roll among the tied players only.
+- Money is conserved: the only sources and sinks are the Bank (salary, taxes, card amounts, building purchases and sales, mortgages, auctions won). The test suite asserts this invariant.
+
+## 2. Turn flow, dice & jail
+
+1. Roll two dice, move, resolve the tile.
+2. **Doubles** grant another roll after the tile resolves. **3 consecutive doubles** send the player straight to Jail without resolving the tile and without collecting GO.
+3. Landing on **Go To Jail**, or drawing a Jail card, sends the player to Jail and **ends the turn immediately**, even on doubles.
+
+### Jail
+Landing on Jail normally is *Just Visiting*. A jailed player can still collect rent, build, trade and bid in auctions. They get out by:
+- **(a) Rolling doubles** (up to 3 turns). That same doubles roll is the move: they leave Jail and move the dice total from the Jail tile. Example: rolling 1+1 moves them 2 spaces, from tile 10 to tile 12 (Electric Company), and the tile resolves normally. ⚙️ That roll does **not** also give an extra roll.
+- **(b) Playing a Get Out of Jail Free card**, or **(c) paying M50 bail**, before rolling. They then roll and move normally, and ⚙️ doubles **do** give an extra roll.
+- On the **3rd failed turn** bail is mandatory: pay M50 (or play a card) and move by the roll just made. If they can't pay, the debt flow in §8 starts.
+
+## 3. Buying, auctions, rent
+
+- Landing on an unowned property/station/utility: **Buy** at list price, or **Pass**, which starts an **Auction**.
+- **Auction:** all non-bankrupt players (including jailed ones) may bid. ⚙️ Opens at M10, minimum raise M10, bids can't exceed the bidder's cash on hand. Ends `auctionTimerSec` after the last bid. No bids = the tile stays with the Bank, and the next player to land there can buy it again.
+- **Rent** is charged automatically. Mortgaged tiles collect nothing. Owners in Jail still collect.
+  - **Property:** the ladder on the tile. With a full colour set, none mortgaged, and **no buildings**: **2× base rent**.
+  - **Railway:** M25 / M50 / M100 / M200 for 1 / 2 / 3 / 4 owned.
+  - **Utility:** 4× dice total (1 owned), 10× (both).
+- **Taxes:** Income Tax M200, Luxury Tax M100, paid to the Bank (or the jackpot if enabled).
+
+## 4. Building
+
+Requirements: own the property and it must not be mortgaged. With `requireFullSetForBuilding: true` you must also own the **whole colour set**, none of it mortgaged. By default (custom rule) a player can build on any single property they own without collecting the rest of the colour.
+
+- **Houses:** up to 4 per property, then a **Hotel** (the 5th level, which returns the 4 houses to the supply and needs a free hotel).
+- **One building per turn (`oneBuildPerTurn: true`, default):** each player may place a single house or hotel during their turn, no matter how much cash they have. Selling and mortgaging are still unrestricted.
+- **Free building (`evenBuilding: false`):** any owned property, any order, any mix of levels.
+- **Supply:** **32 houses, 12 hotels.** When the supply has no houses left, nobody can build a house until houses are sold back to the Bank; the same applies to hotels.
+- **Shortage contention** ⚙️ *(pending owner confirmation)*: if 2 or more players want the last remaining house(s) at the same time, the remaining houses are auctioned one at a time among the interested players, starting at `houseCost`.
+- **Selling:** any time, any order, at `sellRefundPct` of `houseCost` (default **80%**), including to raise cash for debt.
+  - Hotel → 4 houses refunds **1× houseCost × refund%** (e.g. M40 on a M50 property) and needs 4 houses free in the supply.
+  - ⚙️ If the supply has fewer than 4 houses, the hotel can only be sold **entirely**: refund **5× houseCost × refund%** (e.g. M200 on a M50 property), leaving 0 houses.
+
+## 5. Mortgaging
+
+- **Any property with no houses or hotel on it can be mortgaged** for its `mortgageValue` (50% of price), even if other properties in its colour set have buildings. A property with a house or hotel can't be mortgaged (sell the buildings first).
+- Mortgaged tiles collect no rent. A mortgaged tile in a set cancels the 2× monopoly rent and blocks **further building** on that set until it's unmortgaged. Buildings already on the set's other properties stay and keep collecting rent.
+- **Unmortgage cost** = `mortgageValue + 10%`, rounded to the nearest M1, half rounding up (M75 → M83).
+
+## 6. Cards
+
+- Each deck is shuffled at game start (server RNG), with a draw pile and a discard pile; when the draw pile is empty, shuffle the discards back in.
+- **Get Out of Jail Free** (one per deck) leaves the deck while held and goes to the **bottom of its deck** when played. If a player goes bankrupt, their cards go to the creditor, or back to the bottom of their decks if the creditor is the Bank.
+- **Placeholders:** `{player}`, `{target}` (random *other* non-bankrupt player), `{amount}`, `{houseRepairCost}`, `{hotelRepairCost}`. Never hardcode money in card text.
+- **Card actions:**
+  - `MOVE_TO`: move forward to the tile. If `collectGo` is true, collect salary when the move wraps past GO or lands on it. Then resolve the tile.
+  - `MOVE_TO_NEAREST`: move forward to the nearest railway/utility. Unowned → may buy (else auction). Owned by another player → `DOUBLE_RAILWAY_RENT` pays 2× the owner's normal railway rent, `TEN_TIMES_DICE` rolls and pays 10× the total. Owned by you → nothing. Wrapping past GO collects salary.
+  - `MOVE_BACK`: move back N tiles, **never collecting GO**, and **resolve the tile you land on**. From Chance at tile 7 you land on Income Tax; from tile 36 you land on Community Chest and draw again. Chains always terminate: the only card tile `MOVE_BACK` can reach is Community Chest (tile 33), and no Community Chest card moves a player onto another card tile.
+  - `COLLECT_FROM_ALL` / `PAY_TO_ALL`: each other non-bankrupt player pays or is paid. A player who can't pay enters the debt flow (§8) owing the drawer.
+  - `REPAIRS`: per house and per hotel on the drawer's properties.
+- **Custom cards:** limits in `CUSTOM_CARD_LIMITS`. Text is escaped when rendered; the host can remove any card before the game starts. Custom cards are shuffled into the matching deck.
+
+## 7. Trading
+
+- **Trades can only be proposed by the player whose turn it is** (`tradingAnytime: false`), so waiting players can't slow the game down. Other players can still open the opponent drawer to inspect portfolios at any time; only the **Propose Trade** button is disabled off-turn. Proposals are also blocked during an auction or while a debt is unresolved.
+- A trade can include **cash, unimproved properties, and Get Out of Jail Free cards**. A property can't be traded if *any* property in its colour group has buildings.
+- The recipient accepts, declines, or counters. A player has at most one outgoing offer at a time. ⚙️ An offer expires after 60 seconds, when the proposer's turn ends, or when the proposer or recipient goes bankrupt.
+- Execution is **atomic**: it fails entirely if either side can't cover the cash.
+- **Receiving a mortgaged property:** pay the **10% interest immediately** and keep it mortgaged, or pay the full unmortgage cost now to clear it.
+
+## 8. Debt & bankruptcy
+
+When a player owes more cash than they have, they enter the **debt flow**: they can sell buildings, mortgage, and trade, and they can't end their turn until the debt is paid or they declare bankruptcy.
+
+A player is **bankrupt** when their cash plus everything they could liquidate (buildings sold at the refund rate, plus mortgage values of all properties) can't cover the debt.
+
+- **Owed to one player:** all buildings are sold to the Bank at the refund rate and that cash joins their cash. The creditor receives all remaining cash, all properties (still mortgaged) and Jail cards. The creditor pays **only the 10% interest** on each received mortgaged property and keeps it for themselves (still mortgaged; they can unmortgage later at the normal cost). ⚙️ If they're short on cash, the unpaid interest becomes a debt to the Bank, resolved before their turn ends.
+- **Owed to the Bank:** properties return **unmortgaged** and are auctioned immediately, buildings return to the supply, and Jail cards go to the bottom of their decks.
+- ⚙️ **Owed to several players at once** (`PAY_TO_ALL`, a pile of card payments): if cash + liquidation value covers the full total, the player must raise it and pay everyone. If not, they're bankrupt and their remaining cash is split **equally among the creditors**, with any remainder to the first creditor in turn order. Their properties and cards go to the Bank (auction).
+- **Last solvent player wins.**
+
+---
+
+## 9. Multiplayer
+
+- **Server-authoritative:** the server runs the engine, owns the RNG (dice, shuffles, `{target}` picks) and validates every action. Clients send *intents* and receive *state + events*.
+- **Room codes:** 4 letters from `BCDFGHJKLMNPQRSTVWXZ` (⚙️ no vowels, so codes can't spell words). Check for collisions among live rooms; expire empty rooms after 10 minutes.
+- **Reconnect:** ⚙️ a dropped player keeps their seat for 2 minutes, then a Casual bot takes over. They can reclaim the seat by rejoining with the same nickname and room code. If the host drops, host rights pass to the next-joined human.
+- **Lobby:** nickname, token (`DESI_TOKENS`, unique per player), theme colour (unique), house rules (host only), custom cards, bots.
+
+## 10. Bots
+
+Bots are plain functions: `chooseAction(state, playerId, legalActions, rng) → action`. They only pick from `getLegalActions(...)`, so they can't break the rules.
+
+| Level | Buying | Building | Trading | Auctions |
+|---|---|---|---|---|
+| **Casual** | Buys ~60% of the time if affordable | Builds only when flush | Rarely proposes; accepts clearly good offers | Bids up to ~80% of price |
+| **Balanced** | Buys if M200+ stays in hand | Builds when a set completes, keeps a cash buffer | Proposes fair swaps to complete sets | Bids up to value, adjusted for set progress |
+| **Shark** | Prioritises completing sets and blocking opponents' sets | Builds hard, uses non-even building | Evaluates trades by monopoly gain, makes lopsided offers | Bids aggressively for set-completing tiles |
+
+All bots sell buildings back at the configured refund rate when raising cash, and only propose trades on their own turn. Bot actions get a short artificial delay so humans can follow.
+
+## 11. UI/UX requirements
+
+- **Desktop 3-column layout (stacks on mobile):** left = My HUD (cash, token, Jail cards, owned properties grouped by colour with Build / Sell / Mortgage actions); centre = 11×11 board, dice, activity feed, Title Deed preview, Owner Overlay/Heatmap toggle; right = opponent strip.
+- **Home Turf:** golden badge and highlight on Kolkata and Howrah Railway Station (`isHomeTurf`).
+- **Ownership display:** owner-coloured border + corner token badge, striped overlay if mortgaged. Heatmap mode tints the tile background with the owner's colour.
+- **Accessibility:** never rely on colour alone. The token badge or a letter must always show ownership, and heatmap mode adds a pattern per player. Mobile gets a pan/zoom board plus a list view.
+- **Opponent drawer:** click an opponent → all their properties, buildings, mortgages, and **Propose Trade** (enabled only on your own turn; the drawer itself opens any time) → side-by-side Trade Builder modal (properties, Jail cards, cash sliders) without leaving the board.
+- **Deed preview** shows rent ladder, `houseCost`, "Hotel = houseCost + 4 houses", mortgage value and unmortgage cost, derived from the data (never typed by hand).
+- **Sound:** `src/utils/soundEffects.ts` synthesises cues with the Web Audio API. Unlock the AudioContext on the first user click, persist mute in `localStorage`, and rate-limit the floating reaction buttons (about 1 per second per player).

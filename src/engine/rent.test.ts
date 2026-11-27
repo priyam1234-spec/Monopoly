@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { calcRent, countOwned, ownsFullGroup } from './rent.ts';
+import { RAILWAY_TILE_IDS, UTILITY_TILE_IDS } from '../data/boardData.ts';
+import { makeGame, own, P } from './testUtils.ts';
+
+describe('rent', () => {
+  it('charges base rent on a lone property', () => {
+    const s = makeGame(2);
+    own(s, 1, P(0));
+    expect(calcRent(s, 1, 7)).toBe(2);
+  });
+
+  it('doubles base rent on an unimproved, unmortgaged full colour set', () => {
+    const s = makeGame(2);
+    own(s, 1, P(0));
+    own(s, 3, P(0));
+    expect(ownsFullGroup(s, P(0), 'BROWN')).toBe(true);
+    expect(calcRent(s, 1, 0)).toBe(4);
+    expect(calcRent(s, 3, 0)).toBe(8);
+  });
+
+  it('cancels the monopoly bonus if any property in the set is mortgaged', () => {
+    const s = makeGame(2);
+    own(s, 1, P(0));
+    own(s, 3, P(0), 0, true);
+    expect(calcRent(s, 1, 0)).toBe(2);
+  });
+
+  it('uses the rent ladder once houses/hotels are built', () => {
+    const s = makeGame(2);
+    own(s, 1, P(0), 1);
+    own(s, 3, P(0));
+    expect(calcRent(s, 1, 0)).toBe(10);
+    s.props[1].buildings = 4;
+    expect(calcRent(s, 1, 0)).toBe(160);
+    s.props[1].buildings = 5;
+    expect(calcRent(s, 1, 0)).toBe(250);
+  });
+
+  it('collects nothing on a mortgaged tile', () => {
+    const s = makeGame(2);
+    own(s, 1, P(0), 0, true);
+    expect(calcRent(s, 1, 0)).toBe(0);
+  });
+
+  it('scales railway rent with the number of stations owned', () => {
+    const s = makeGame(2);
+    const [a, b, c, d] = RAILWAY_TILE_IDS;
+    expect(RAILWAY_TILE_IDS).toHaveLength(4);
+    own(s, a, P(0));
+    expect(calcRent(s, a, 0)).toBe(25);
+    own(s, b, P(0));
+    expect(calcRent(s, a, 0)).toBe(50);
+    own(s, c, P(0));
+    expect(calcRent(s, a, 0)).toBe(100);
+    own(s, d, P(0));
+    expect(countOwned(s, P(0), RAILWAY_TILE_IDS)).toBe(4);
+    expect(calcRent(s, a, 0)).toBe(200);
+  });
+
+  it('scales utility rent by dice total (4× one, 10× both)', () => {
+    const s = makeGame(2);
+    const [a, b] = UTILITY_TILE_IDS;
+    own(s, a, P(0));
+    expect(calcRent(s, a, 8)).toBe(32);
+    own(s, b, P(0));
+    expect(calcRent(s, a, 8)).toBe(80);
+  });
+
+  it('charges nothing on unowned tiles', () => {
+    const s = makeGame(2);
+    expect(calcRent(s, 1, 0)).toBe(0);
+  });
+});

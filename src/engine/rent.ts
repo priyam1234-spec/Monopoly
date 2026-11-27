@@ -1,0 +1,46 @@
+import {
+  BOARD_TILES,
+  COLOR_GROUPS,
+  MONOPOLY_RENT_MULTIPLIER,
+  RAILWAY_RENT,
+  RAILWAY_TILE_IDS,
+  UTILITY_MULTIPLIERS,
+  UTILITY_TILE_IDS,
+  getTile,
+  isOwnable,
+} from '../data/boardData.ts';
+import type { ColorGroup } from '../data/boardData.ts';
+import type { GameState, PlayerId } from './types.ts';
+
+export const OWNABLE_TILE_IDS: readonly number[] = BOARD_TILES.filter(isOwnable).map((t) => t.id);
+
+export function ownsFullGroup(state: GameState, playerId: PlayerId, group: ColorGroup, requireUnmortgaged = true): boolean {
+  return COLOR_GROUPS[group].tileIds.every((id) => {
+    const ps = state.props[id];
+    return ps.ownerId === playerId && (!requireUnmortgaged || !ps.mortgaged);
+  });
+}
+
+export function countOwned(state: GameState, playerId: PlayerId, ids: readonly number[]): number {
+  return ids.filter((id) => state.props[id].ownerId === playerId).length;
+}
+
+/** Rent owed for landing on tileId. Mortgaged / unowned tiles owe nothing. */
+export function calcRent(state: GameState, tileId: number, diceTotal: number): number {
+  const tile = getTile(tileId);
+  const ps = state.props[tileId];
+  if (!ps || !ps.ownerId || ps.mortgaged) return 0;
+  switch (tile.type) {
+    case 'PROPERTY': {
+      if (ps.buildings > 0) return tile.rent[ps.buildings];
+      const full = ownsFullGroup(state, ps.ownerId, tile.colorGroup);
+      return full ? tile.rent[0] * MONOPOLY_RENT_MULTIPLIER : tile.rent[0];
+    }
+    case 'RAILWAY':
+      return RAILWAY_RENT[countOwned(state, ps.ownerId, RAILWAY_TILE_IDS) - 1];
+    case 'UTILITY':
+      return UTILITY_MULTIPLIERS[countOwned(state, ps.ownerId, UTILITY_TILE_IDS) - 1] * diceTotal;
+    default:
+      return 0;
+  }
+}
