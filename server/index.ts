@@ -24,6 +24,11 @@ const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 const TAKEOVER_MS = 120_000;
 const ROOM_TTL_MS = 10 * 60_000;
 
+const allowedOrigins = [
+  'http://localhost:5173',
+  process.env.CLIENT_URL,
+].filter((url): url is string => Boolean(url));
+
 interface ServerPlayer {
   id: string;
   name: string;
@@ -95,12 +100,23 @@ function broadcast(room: Room): void {
 function cleanupRoom(room: Room): void {
   if (room.botTimer) clearTimeout(room.botTimer);
   if (room.auctionTimer) clearTimeout(room.auctionTimer);
+  for (const p of room.players) {
+    const key = `${room.code}:${p.id}`;
+    const timer = takeoverTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      takeoverTimers.delete(key);
+    }
+  }
   rooms.delete(room.code);
 }
 
 function reassignHost(room: Room): void {
   if (room.players.some((p) => p.id === room.hostId && p.connected)) return;
-  const next = room.players.find((p) => p.connected && !p.isBot) ?? room.players.find((p) => p.connected) ?? room.players[0];
+  const next =
+    room.players.find((p) => p.connected && !p.isBot) ??
+    room.players.find((p) => p.connected) ??
+    room.players[0];
   if (next) room.hostId = next.id;
 }
 
@@ -183,8 +199,21 @@ function nextPlayerId(prefix: string): string {
   return `${prefix}-${playerSeq}`;
 }
 
-const io = new Server<ClientToServerEvents, ServerToClientEvents>(createServer(), {
-  cors: { origin: '*' },
+const httpServer = createServer((req, res) => {
+  if (req.url === '/' || req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Desi Dhandha server OK');
+    return;
+  }
+  res.writeHead(404);
+  res.end();
+});
+
+const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+  cors: {
+    origin: allowedOrigins,
+    methods: ['GET', 'POST'],
+  },
 });
 
 io.on('connection', (socket) => {
@@ -415,6 +444,6 @@ setInterval(() => {
   }
 }, 60_000);
 
-io.listen(PORT);
-console.log(`Desi Dhandha server listening on :${PORT}`);
-
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`Desi Dhandha server listening on :${PORT}`);
+});
