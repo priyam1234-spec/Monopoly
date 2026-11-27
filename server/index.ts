@@ -19,6 +19,10 @@ import type {
   ServerToClientEvents,
 } from '../src/net/protocol.ts';
 
+// ---- Crash safety net: one bad event must never kill the server ----
+process.on('uncaughtException', (err) => console.error('Uncaught exception:', err));
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+
 const PORT = Number(process.env.PORT ?? 3001);
 const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 const TAKEOVER_MS = 120_000;
@@ -26,7 +30,8 @@ const ROOM_TTL_MS = 10 * 60_000;
 
 const allowedOrigins = [
   'http://localhost:5173',
-  process.env.CLIENT_URL,
+  'https://monopoly-ochre-rho.vercel.app',
+  process.env.CLIENT_URL?.replace(/\/+$/, ''),
 ].filter((url): url is string => Boolean(url));
 
 interface ServerPlayer {
@@ -151,7 +156,11 @@ function scheduleAuctionTimer(room: Room): void {
   const secs = room.state.houseRules.auctionTimerSec;
   if (secs <= 0) return;
   room.auctionTimer = setTimeout(() => {
-    if (room.state?.phase.kind === 'AUCTION') applyAction(room, { type: 'END_AUCTION', playerId: 'SERVER' });
+    try {
+      if (room.state?.phase.kind === 'AUCTION') applyAction(room, { type: 'END_AUCTION', playerId: 'SERVER' });
+    } catch (err) {
+      console.error('Auction timer error:', err);
+    }
   }, secs * 1000);
 }
 
@@ -166,7 +175,11 @@ function scheduleBots(room: Room): void {
   const action = nextBotAction(room.state, botIds, levelOf, room.rng);
   if (!action) return;
   room.botTimer = setTimeout(() => {
-    applyAction(room, action);
+    try {
+      applyAction(room, action);
+    } catch (err) {
+      console.error('Bot action error:', err);
+    }
   }, 650);
 }
 
@@ -217,6 +230,13 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 });
 
 io.on('connection', (socket) => {
+  // FIX: guarantee every event has an ack callback, even if the client didn't send one.
+  // Without this, calling ack(...) on a missing callback throws and crashes the server.
+  socket.use((packet, next) => {
+    if (typeof packet[packet.length - 1] !== 'function') packet.push(() => {});
+    next();
+  });
+
   const data = socket.data as { code?: string; playerId?: string };
 
   const roomOf = (): Room | undefined => (data.code ? rooms.get(data.code) : undefined);
@@ -371,13 +391,21 @@ io.on('connection', (socket) => {
   });
 
   socket.on('action', (action: Action) => {
-    const room = roomOf();
-    const me = room ? meOf(room) : undefined;
-    if (!room || !me || !room.state) return;
-    if (action.type === 'END_AUCTION') return; // server-owned
-    if (action.playerId !== me.id) return; // no impersonation
-    if (!applyAction(room, action)) {
-      socket.emit('room:error', `Illegal action: ${action.type}`);
+    try {
+      const room = roomOf();
+      const me = room ? meOf(room) : undefined;
+      if (!room || !me || !room.state) {
+        socket.emit('room:error', 'Room not found. The server may have restarted, please create a new room.');
+        return;
+      }
+      if (action.type === 'END_AUCTION') return; // server-owned
+      if (action.playerId !== me.id) return; // no impersonation
+      if (!applyAction(room, action)) {
+        socket.emit('room:error', `Illegal action: ${action.type}`);
+      }
+    } catch (err) {
+      console.error('Action handler error:', err);
+      socket.emit('room:error', 'Server error while processing action');
     }
   });
 
