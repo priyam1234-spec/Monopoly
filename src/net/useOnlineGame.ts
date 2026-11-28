@@ -3,7 +3,7 @@ import type { Action, GameEvent, GameState, HouseRules } from '../engine/types.t
 import type { BotLevel } from '../engine/bots/chooseAction.ts';
 import type { FeedEntry } from '../ui/eventText.ts';
 import { describeEvent } from '../ui/eventText.ts';
-import { playSoundCue } from '../utils/soundEffects.ts';
+import { canSendReaction, playSoundCue } from '../utils/soundEffects.ts';
 import type { Ack, LobbySnapshot, RoomSnapshot } from './protocol.ts';
 import { socket } from './socket.ts';
 
@@ -136,6 +136,7 @@ export function useOnlineGame() {
   }, []);
 
   const react = useCallback((emoji: string) => {
+    if (!canSendReaction()) return;
     socket.emit('reaction', { emoji });
   }, []);
 

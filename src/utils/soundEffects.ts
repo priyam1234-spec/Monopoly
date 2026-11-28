@@ -19,7 +19,12 @@ export type SoundName =
   | 'bankrupt'
   | 'win'
   | 'turn'
-  | 'error';
+  | 'error'
+  | 'sell'
+  | 'mortgage'
+  | 'trade'
+  | 'decline'
+  | 'react';
 
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -172,6 +177,28 @@ const SYNTH: Record<SoundName, (t: number) => void> = {
     tone(1175, t + 0.09, 0.14, 'sine', 0.06);
   },
   error: (t) => tone(160, t, 0.18, 'square', 0.06),
+  sell: (t) => {
+    tone(784, t, 0.09, 'triangle', 0.06);
+    tone(587, t + 0.08, 0.12, 'triangle', 0.06);
+    tone(392, t + 0.18, 0.16, 'triangle', 0.05);
+  },
+  mortgage: (t) => {
+    tone(160, t, 0.09, 'square', 0.07);
+    noise(t, 0.08, 0.22, 600);
+    tone(120, t + 0.12, 0.18, 'sine', 0.08);
+  },
+  trade: (t) => {
+    tone(523, t, 0.09, 'sine', 0.06);
+    tone(784, t + 0.1, 0.14, 'sine', 0.06);
+  },
+  decline: (t) => {
+    tone(330, t, 0.1, 'square', 0.05);
+    tone(247, t + 0.1, 0.18, 'square', 0.05);
+  },
+  react: (t) => {
+    tone(880, t, 0.06, 'sine', 0.05);
+    tone(1175, t + 0.05, 0.1, 'sine', 0.05);
+  },
 };
 
 const ALL_SOUNDS = Object.keys(SYNTH) as SoundName[];

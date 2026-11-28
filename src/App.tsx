@@ -7,7 +7,7 @@ import { OnlineLobby } from './ui/OnlineLobby.tsx';
 import { Skyline } from './ui/Skyline.tsx';
 import { useLocalGame } from './ui/useLocalGame.ts';
 import { loadSession, useOnlineGame } from './net/useOnlineGame.ts';
-import { loadMutePreference, unlockAudio } from './utils/soundEffects.ts';
+import { loadMutePreference, playSound, unlockAudio } from './utils/soundEffects.ts';
 
 type Screen = 'menu' | 'local-setup' | 'local-game' | 'online';
 
@@ -97,8 +97,20 @@ export default function App() {
   useEffect(() => {
     loadMutePreference();
     const unlock = () => unlockAudio();
+    // Global click feedback for buttons/links (kept subtle; skipped when disabled).
+    const click = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest('button, a[href], [role="button"]');
+      if (!el) return;
+      if (el instanceof HTMLButtonElement && el.disabled) return;
+      if (el.getAttribute('aria-disabled') === 'true') return;
+      playSound('click');
+    };
     window.addEventListener('pointerdown', unlock, { once: true });
-    return () => window.removeEventListener('pointerdown', unlock);
+    window.addEventListener('pointerdown', click);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('pointerdown', click);
+    };
   }, []);
 
   const inGame = screen === 'local-game';

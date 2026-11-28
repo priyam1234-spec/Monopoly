@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+const SIZE = 52;
+const HALF = SIZE / 2;
+const SPIN_MS = 550;
 
 const pipLayout: Record<number, number[]> = {
   1: [4],
@@ -9,40 +13,76 @@ const pipLayout: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-function randomFace(): number {
-  return 1 + Math.floor(Math.random() * 6);
-}
+type Face = { value: number; transform: string };
 
-function Die({ value, rolling }: { value: number; rolling: boolean }) {
+const FACES: Face[] = [
+  { value: 2, transform: `translateZ(${HALF}px)` },
+  { value: 5, transform: `rotateY(180deg) translateZ(${HALF}px)` },
+  { value: 3, transform: `rotateY(90deg) translateZ(${HALF}px)` },
+  { value: 4, transform: `rotateY(-90deg) translateZ(${HALF}px)` },
+  { value: 1, transform: `rotateX(-90deg) translateZ(${HALF}px)` },
+  { value: 6, transform: `rotateX(90deg) translateZ(${HALF}px)` },
+];
+
+const SETTLED: Record<number, string> = {
+  1: 'rotateX(90deg)',
+  2: 'rotateX(0deg)',
+  3: 'rotateY(-90deg)',
+  4: 'rotateY(90deg)',
+  5: 'rotateY(180deg)',
+  6: 'rotateX(-90deg)',
+};
+
+function DieFace({ value, transform }: Face) {
   return (
-    <div
-      key={`${value}-${rolling ? 'roll' : 'settle'}`}
-      className={`grid h-10 w-10 grid-cols-3 grid-rows-3 gap-[2px] rounded-lg bg-white p-1 shadow ${
-        rolling ? 'animate-dice-rolling' : 'animate-dice-settle'
-      }`}
-    >
+    <div className="dice-face" style={{ width: SIZE, height: SIZE, transform }} aria-hidden="true">
       {Array.from({ length: 9 }, (_, i) => (
-        <span key={i} className={`rounded-full transition-colors ${pipLayout[value]?.includes(i) ? 'bg-feltdark' : ''}`} />
+        <span key={i} className={pipLayout[value]?.includes(i) ? 'dice-pip' : ''} />
       ))}
     </div>
   );
 }
 
+function Die({ value, spinning }: { value: number; spinning: boolean }) {
+  const settled = SETTLED[value] ?? SETTLED[1];
+  return (
+    <div className="dice-scene">
+      <div className="dice-tilt">
+        <div key={spinning ? 'roll' : `settle-${value}`} className={`dice-pop ${spinning ? '' : 'dice-settle-pop'}`}>
+          <div
+            className={`dice-cube ${spinning ? 'dice-rolling' : ''}`}
+            style={{ width: SIZE, height: SIZE, transform: settled }}
+          >
+            {FACES.map((face) => (
+              <DieFace key={face.value} value={face.value} transform={face.transform} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Dice({ dice, rolling }: { dice: [number, number] | null; rolling?: boolean }) {
-  const [rollFaces, setRollFaces] = useState<[number, number]>([randomFace(), randomFace()]);
+  const shown: [number, number] = dice ?? [1, 1];
+  const key = dice ? `${dice[0]}-${dice[1]}` : '';
+  const [spinning, setSpinning] = useState(false);
+  const lastKey = useRef('');
 
   useEffect(() => {
-    if (!rolling) return;
-    const id = window.setInterval(() => setRollFaces([randomFace(), randomFace()]), 90);
-    return () => window.clearInterval(id);
-  }, [rolling]);
+    if (!key || lastKey.current === key) return;
+    lastKey.current = key;
+    setSpinning(true);
+    const id = window.setTimeout(() => setSpinning(false), SPIN_MS);
+    return () => window.clearTimeout(id);
+  }, [key]);
 
-  const shown: [number, number] = rolling ? rollFaces : dice ?? [1, 1];
+  const active = Boolean(rolling) || spinning;
 
   return (
-    <div className="flex items-center justify-center gap-2">
-      <Die value={shown[0]} rolling={Boolean(rolling)} />
-      <Die value={shown[1]} rolling={Boolean(rolling)} />
+    <div className="flex items-center justify-center gap-3" aria-label={`Dice ${shown[0]} and ${shown[1]}`}>
+      <Die value={shown[0]} spinning={active} />
+      <Die value={shown[1]} spinning={active} />
     </div>
   );
 }

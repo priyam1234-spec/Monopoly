@@ -3,6 +3,7 @@ import { AUCTION_MIN_INCREMENT, AUCTION_START_BID, JAIL_BAIL, formatMoney, getTi
 import type { OwnableTile } from '../data/boardData.ts';
 import { getLegalActions } from '../engine/legal.ts';
 import type { Action, GameState, PlayerId } from '../engine/types.ts';
+import { BuyDeedCard } from './BuyDeedCard.tsx';
 
 function minBidFor(state: GameState): number {
   const au = state.auction;
@@ -141,19 +142,25 @@ export function ActionBar({
     const tile = getTile(ph.tileId) as OwnableTile;
     const canAct = isCur && (allowAll || viewerId === current.id);
     return (
-      <div className="space-y-2 text-xs">
-        <div>
-          <span className="font-bold text-gold">{tile.name}</span> is unowned — buy for {formatMoney(tile.price)}?
+      <div className="flex min-h-full flex-col items-center justify-center gap-3 px-2 text-center">
+        <div className="w-full text-center">
+          <div className="text-sm font-bold text-gold">{tile.name}</div>
+          <div className="mt-0.5 text-xs text-white/70">Unowned — buy for {formatMoney(tile.price)}?</div>
         </div>
-        {canAct && (
-          <div className="flex gap-2">
-            <button className="btn-primary flex-1" disabled={!has('BUY')} onClick={() => dispatch({ type: 'BUY', playerId: current.id })}>
-              Buy
-            </button>
-            <button className="btn-ghost flex-1" onClick={() => dispatch({ type: 'PASS_BUY', playerId: current.id })}>
-              Pass → Auction
-            </button>
+        {canAct ? (
+          <div className="flex w-full flex-col items-center gap-2">
+            <div className="flex w-full max-w-xs gap-2">
+              <button className="btn-primary flex-1" disabled={!has('BUY')} onClick={() => dispatch({ type: 'BUY', playerId: current.id })}>
+                Buy
+              </button>
+              <button className="btn-ghost flex-1" onClick={() => dispatch({ type: 'PASS_BUY', playerId: current.id })}>
+                Pass → Auction
+              </button>
+            </div>
+            <BuyDeedCard tileId={ph.tileId} state={state} viewerId={viewerId} />
           </div>
+        ) : (
+          <div className="text-xs text-white/50">Waiting for {current.name}…</div>
         )}
       </div>
     );

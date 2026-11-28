@@ -160,6 +160,16 @@ body {
   }
 }
 
+/* ── Buy deed card: only on boards wide enough to read it ── */
+.buy-deed-card {
+  display: none;
+}
+@container (min-width: 520px) {
+  .buy-deed-card {
+    display: block;
+  }
+}
+
 /* ── Board grid texture ────────────────────────────────────────── */
 .board-texture {
   background-image: var(--board-texture);
@@ -255,37 +265,88 @@ body {
   animation: feedIn 0.26s ease-out both;
 }
 
-@keyframes diceTumble {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  25% {
-    transform: rotate(90deg) scale(1.08);
-  }
-  50% {
-    transform: rotate(180deg) scale(0.94);
-  }
-  75% {
-    transform: rotate(270deg) scale(1.08);
-  }
-  100% {
-    transform: rotate(360deg) scale(1);
-  }
-}
-.animate-dice-rolling {
-  animation: diceTumble 0.55s linear infinite;
+/* 3D dice cube */
+.dice-scene {
+  perspective: 520px;
 }
 
-@keyframes diceSettle {
+.dice-tilt,
+.dice-pop,
+.dice-cube {
+  transform-style: preserve-3d;
+}
+
+.dice-tilt {
+  transform: rotateX(-20deg) rotateY(22deg);
+}
+
+.dice-cube {
+  position: relative;
+}
+
+.dice-cube.dice-rolling {
+  animation: diceTumble3d 0.7s linear infinite;
+}
+
+.dice-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 3px;
+  padding: 7px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #ffffff, #dbe2ea);
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 23, 42, 0.12),
+    inset 0 -8px 14px rgba(15, 23, 42, 0.12);
+  backface-visibility: hidden;
+}
+
+.dice-pip {
+  border-radius: 9999px;
+  background: #0f172a;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+.dice-settle-pop {
+  animation: diceSettlePop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes diceTumble3d {
   0% {
-    transform: scale(1.28) rotate(-10deg);
+    transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  20% {
+    transform: rotateX(70deg) rotateY(120deg) rotateZ(30deg);
+  }
+  40% {
+    transform: rotateX(200deg) rotateY(250deg) rotateZ(120deg);
+  }
+  60% {
+    transform: rotateX(330deg) rotateY(400deg) rotateZ(210deg);
+  }
+  80% {
+    transform: rotateX(470deg) rotateY(540deg) rotateZ(300deg);
   }
   100% {
-    transform: scale(1) rotate(0deg);
+    transform: rotateX(600deg) rotateY(680deg) rotateZ(360deg);
   }
 }
-.animate-dice-settle {
-  animation: diceSettle 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+
+@keyframes diceSettlePop {
+  0% {
+    transform: scale(1.16) rotateZ(-8deg);
+  }
+  55% {
+    transform: scale(0.96) rotateZ(3deg);
+  }
+  100% {
+    transform: scale(1) rotateZ(0deg);
+  }
 }
 
 @keyframes modalIn {

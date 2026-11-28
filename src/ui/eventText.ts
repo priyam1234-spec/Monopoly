@@ -48,8 +48,16 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
   switch (event.type) {
     case 'OPENING_ROLLS':
       return { id: index, text: 'Turn order decided by the opening rolls.', tone, sound: 'dice' };
-    case 'TURN_STARTED':
-      return { id: index, text: `${nameOf(s, event.playerId)}'s turn.`, tone, sound: 'turn', playerId: event.playerId };
+    case 'TURN_STARTED': {
+      const name = nameOf(s, event.playerId);
+      return {
+        id: index,
+        text: name === 'You' ? 'Your turn.' : `${name}'s turn.`,
+        tone,
+        sound: 'turn',
+        playerId: event.playerId,
+      };
+    }
     case 'DICE':
       return {
         id: index,
@@ -91,7 +99,7 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
         sound: 'buy',
       };
     case 'AUCTION_NO_SALE':
-      return { id: index, text: `No bids for ${getTile(event.tileId).name}; it stays with the Bank.`, tone };
+      return { id: index, text: `No bids for ${getTile(event.tileId).name}; it stays with the Bank.`, tone, sound: 'decline' };
     case 'CARD_DRAWN':
       return {
         id: index,
@@ -100,8 +108,15 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
         card: { deck: event.deck, title: event.title, text: event.text },
         sound: 'card',
       };
-    case 'SENT_TO_JAIL':
-      return { id: index, text: `${nameOf(s, event.playerId)} was sent to Jail.`, tone: 'jail', sound: 'jail' };
+    case 'SENT_TO_JAIL': {
+      const name = nameOf(s, event.playerId);
+      return {
+        id: index,
+        text: name === 'You' ? 'You were sent to Jail.' : `${name} was sent to Jail.`,
+        tone: 'jail',
+        sound: 'jail',
+      };
+    }
     case 'LEFT_JAIL':
       return { id: index, text: `${nameOf(s, event.playerId)} left Jail (${event.how.toLowerCase()}).`, tone: 'good', sound: 'free' };
     case 'BUILT':
@@ -112,17 +127,47 @@ export function describeEvent(event: GameEvent, s: GameState, index: number): Fe
         sound: 'build',
       };
     case 'SOLD_BUILDING':
-      return { id: index, text: `${nameOf(s, event.playerId)} sold a building on ${getTile(event.tileId).name}.`, tone };
+      return { id: index, text: `${nameOf(s, event.playerId)} sold a building on ${getTile(event.tileId).name}.`, tone, sound: 'sell' };
     case 'MORTGAGED':
-      return { id: index, text: `${nameOf(s, event.playerId)} mortgaged ${getTile(event.tileId).name}.`, tone };
+      return { id: index, text: `${nameOf(s, event.playerId)} mortgaged ${getTile(event.tileId).name}.`, tone, sound: 'mortgage' };
     case 'UNMORTGAGED':
-      return { id: index, text: `${nameOf(s, event.playerId)} cleared the mortgage on ${getTile(event.tileId).name}.`, tone: 'good' };
+      return {
+        id: index,
+        text: `${nameOf(s, event.playerId)} cleared the mortgage on ${getTile(event.tileId).name}.`,
+        tone: 'good',
+        sound: 'free',
+      };
+    case 'TRADE_PROPOSED':
+      return {
+        id: index,
+        text: `${nameOf(s, event.fromId)} proposed a trade to ${nameOf(s, event.toId)}.`,
+        tone,
+        sound: 'trade',
+      };
+    case 'TRADE_EXECUTED':
+      return {
+        id: index,
+        text: `Trade completed between ${nameOf(s, event.fromId)} and ${nameOf(s, event.toId)}.`,
+        tone: 'good',
+        sound: 'trade',
+      };
+    case 'TRADE_DECLINED':
+      return {
+        id: index,
+        text: `${nameOf(s, event.by === 'RECIPIENT' ? event.toId : event.fromId)} declined the trade.`,
+        tone: 'bad',
+        sound: 'decline',
+      };
     case 'DEBT_STARTED':
       return { id: index, text: `${nameOf(s, event.debtorId)} must raise ${formatMoney(event.total)}.`, tone: 'bad', sound: 'debt' };
-    case 'BANKRUPT':
-      return { id: index, text: `${nameOf(s, event.playerId)} is bankrupt!`, tone: 'bad', sound: 'bankrupt' };
-    case 'GAME_OVER':
-      return { id: index, text: `${nameOf(s, event.winnerId)} wins the game! 🎉`, tone: 'good', sound: 'win' };
+    case 'BANKRUPT': {
+      const name = nameOf(s, event.playerId);
+      return { id: index, text: name === 'You' ? 'You are bankrupt!' : `${name} is bankrupt!`, tone: 'bad', sound: 'bankrupt' };
+    }
+    case 'GAME_OVER': {
+      const name = nameOf(s, event.winnerId);
+      return { id: index, text: name === 'You' ? 'You win the game! 🎉' : `${name} wins the game! 🎉`, tone: 'good', sound: 'win' };
+    }
     default:
       return null;
   }

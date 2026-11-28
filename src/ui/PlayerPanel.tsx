@@ -20,13 +20,17 @@ export function PlayerPanel({
     <div className="panel flex h-full flex-col gap-2 overflow-hidden p-3">
       <div className="flex items-center justify-between">
         <div className="text-[11px] font-bold uppercase tracking-widest text-white/40">Players</div>
-        <div className="text-xs text-white/40">
-          Houses <span className="font-bold text-white">{state.houseSupply}</span> · Hotels{' '}
-          <span className="font-bold text-white">{state.hotelSupply}</span>
+        <div className="flex items-center gap-2 text-[10px] text-white/40">
+          <span>
+            Turn <span className="font-bold text-white">{state.turnNumber}</span>
+          </span>
+          <span>🏠 {state.houseSupply}</span>
+          <span>🏨 {state.hotelSupply}</span>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto space-y-2 pr-1">
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="flex min-h-full flex-col justify-center gap-2">
         {order.map((p) => {
           const owned = OWNABLE_TILE_IDS.filter((id) => state.props[id].ownerId === p.id).length;
           const turnIdx = order.findIndex((x) => x.id === p.id);
@@ -70,10 +74,7 @@ export function PlayerPanel({
             </button>
           );
         })}
-      </div>
-
-      <div className="mt-auto rounded-xl bg-black/20 p-2 text-[11px] text-white/50">
-        Turn {state.turnNumber}
+        </div>
       </div>
     </div>
   );

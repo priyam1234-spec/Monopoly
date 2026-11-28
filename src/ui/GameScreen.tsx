@@ -142,6 +142,14 @@ export function GameScreen({
     if (error) playSound('error');
   }, [error]);
 
+  const lastReactionId = useRef(0);
+  useEffect(() => {
+    const latest = reactions?.[reactions.length - 1];
+    if (!latest || latest.id <= lastReactionId.current) return;
+    lastReactionId.current = latest.id;
+    playSound('react');
+  }, [reactions]);
+
   const current = state.players[state.currentIdx];
   const phase = state.phase;
   const winner = phase.kind === 'GAME_OVER' ? state.players.find((p) => p.id === phase.winnerId) : null;
@@ -164,9 +172,6 @@ export function GameScreen({
       <header className="z-20 flex shrink-0 flex-col items-center justify-between gap-2 border-b border-white/10 bg-black/60 p-2 sm:flex-row sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-lg font-extrabold tracking-tight text-gold sm:text-2xl">{title}</h1>
-          <span key={current.id} className="animate-pop chip bg-white/10 text-white/70">
-            {TOKEN_EMOJI[current.tokenId]} {turnText}
-          </span>
           {spectator && <span className="chip bg-sky-500/20 text-sky-200">👀 Spectating</span>}
           {spectatorCount > 0 && <span className="chip bg-white/10 text-white/60">👀 {spectatorCount} watching</span>}
         </div>
@@ -183,6 +188,7 @@ export function GameScreen({
               const next = !muted;
               setMuted(next);
               setMutedState(next);
+              if (!next) playSound('click');
             }}
           >
             {muted ? '🔇 Muted' : '🔊 Sound'}
@@ -262,7 +268,7 @@ export function GameScreen({
             <PlayerPanel state={state} viewerId={viewerId} onOpen={setOpponentId} />
           </div>
           <div className="min-h-[160px] flex-[3] overflow-y-auto lg:min-h-0">
-            <ActivityFeed feed={feed} />
+            <ActivityFeed feed={feed} state={state} />
           </div>
         </aside>
       </main>

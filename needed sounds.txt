@@ -1,0 +1,28 @@
+Sound list (all synthesized; drop public/sounds/<name>.mp3 to override any)
+Cue	When it plays
+dice	Dice rolled / opening rolls
+step	Token hops tile by tile
+click	Any button/link press
+turn	Your turn begins (humans only)
+coin	Payment received (rent, trade, card payout)
+pay	Payment to the Bank (tax, bail, interest)
+go	Passing GO / GO salary
+buy	Property bought or auction won
+build	House/hotel built
+sell	Building sold
+mortgage	Property mortgaged
+free	Left jail / mortgage cleared
+auction	Auction started
+bid	Bid placed
+decline	Trade declined / auction no-sale
+trade	Trade proposed or completed
+card	Card drawn (swipe)
+jail	Sent to Jail
+debt	Debt must be raised
+bankrupt	Player goes bankrupt
+win	Game over / winner
+error	Invalid action
+react	Emoji reaction appears
+Card/meme jingles (from boardData.ts soundCue): UPI_CHIME, CID_JAIL, PAISA_HI_PAISA, KHATAM_TATA — played on card draw alongside the card swipe.
+Mute persists via localStorage; audio unlocks on first interaction (browser autoplay policy).
+Verified: typecheck clean, lint (only the pre-existing ActionBar.tsx warning), test 75/75 passing.

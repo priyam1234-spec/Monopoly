@@ -17,6 +17,13 @@ for (let i = 0; i < 40; i++) {
   }
 }
 
+function swatchColor(tileId: number): string {
+  const tile = getTile(tileId);
+  if (tile.type === 'PROPERTY') return COLOR_GROUPS[tile.colorGroup].hex;
+  if (tile.type === 'RAILWAY') return '#9ca3af';
+  return '#f59e0b';
+}
+
 function OwnedRow({
   tileId,
   state,
@@ -36,17 +43,21 @@ function OwnedRow({
   const can = (t: Action['type']) => legal.some((a) => a.type === t && 'tileId' in a && a.tileId === tileId);
   const buildings = ps.buildings === 5 ? '🏨' : ps.buildings > 0 ? `🏠×${ps.buildings}` : '';
   const buildingKey = ps.buildings;
+  const swatch = swatchColor(tileId);
 
   return (
-    <div className="rounded-lg bg-white/5 px-2 py-1">
+    <div className="rounded-lg bg-white/5 py-1 pl-2 pr-2" style={{ borderLeft: `3px solid ${swatch}` }}>
       <button className="flex w-full items-center justify-between gap-1 text-left text-xs" onClick={() => onSelect(tileId)}>
-        <span className="truncate">
-          {tile.name}{' '}
-          {buildings && (
-            <span key={buildingKey} className="animate-pop inline-block">
-              {buildings}
-            </span>
-          )}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: swatch }} />
+          <span className="truncate">
+            {tile.name}{' '}
+            {buildings && (
+              <span key={buildingKey} className="animate-pop inline-block">
+                {buildings}
+              </span>
+            )}
+          </span>
         </span>
         {ps.mortgaged && <span className="chip bg-amber-500/20 text-amber-200">M</span>}
       </button>
@@ -127,6 +138,44 @@ function ColorGroupSection({
   );
 }
 
+function SetsOverview({ state, viewerId }: { state: GameState; viewerId: PlayerId }) {
+  const legal = getLegalActions(state, viewerId);
+  const buildable = new Set<ColorGroup>();
+  for (const a of legal) {
+    if (a.type === 'BUILD' && 'tileId' in a) {
+      const t = getTile(a.tileId);
+      if (t.type === 'PROPERTY') buildable.add(t.colorGroup);
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-1">
+      {COLOR_GROUP_ORDER.map((g) => {
+        const info = COLOR_GROUPS[g];
+        const owned = info.tileIds.filter((id) => state.props[id].ownerId === viewerId).length;
+        const complete = owned === info.size;
+        const canBuild = buildable.has(g);
+        return (
+          <div
+            key={g}
+            className={`flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] ${
+              owned > 0 ? 'bg-white/10' : 'bg-white/5 opacity-45'
+            } ${canBuild ? 'ring-1 ring-emerald-400' : ''}`}
+            title={`${info.label}: ${owned}/${info.size}${canBuild ? ' · ready to build' : ''}`}
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: info.hex }} />
+            <span className="truncate text-white/70">{info.label}</span>
+            <span className={`ml-auto font-semibold ${complete ? 'text-emerald-300' : 'text-white/50'}`}>
+              {owned}/{info.size}
+            </span>
+            {canBuild && <span aria-label="ready to build">🔨</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MyProperties({
   state,
   viewerId,
@@ -183,6 +232,11 @@ export function MyProperties({
             {formatMoney(netWorth)}
           </div>
         </div>
+      </div>
+
+      <div>
+        <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-white/40">Sets</div>
+        <SetsOverview state={state} viewerId={viewerId} />
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">

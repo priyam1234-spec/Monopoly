@@ -34,12 +34,31 @@ function tileCenter(tileId: number): { left: string; top: string } {
   };
 }
 
-/** Offsets are in cqw (% of board width) so they scale with the board. */
-function tokenOffset(slot: number, count: number): { dx: number; dy: number } {
+type TokenAxis = 'x' | 'y' | 'diag';
+
+/**
+ * Tokens are nudged toward the board-centre edge of their tile so they sit on
+ * the colour band instead of covering the city name in the middle of the tile.
+ * Offsets are in cqw (% of board width) so they scale with the board.
+ */
+function tileAnchor(tileId: number): { dx: number; dy: number; axis: TokenAxis } {
+  if (tileId === 0) return { dx: 2, dy: -2, axis: 'diag' };
+  if (tileId === 10) return { dx: -2, dy: -2, axis: 'diag' };
+  if (tileId === 20) return { dx: -2, dy: 2, axis: 'diag' };
+  if (tileId === 30) return { dx: 2, dy: 2, axis: 'diag' };
+  if (tileId < 10) return { dx: 0, dy: -2, axis: 'x' };
+  if (tileId < 20) return { dx: 2, dy: 0, axis: 'y' };
+  if (tileId < 30) return { dx: 0, dy: 2, axis: 'y' };
+  return { dx: -2, dy: 0, axis: 'y' };
+}
+
+/** Spread multiple tokens in a line along the tile edge so none sit on the name. */
+function tokenSpread(slot: number, count: number, axis: TokenAxis): { dx: number; dy: number } {
   if (count <= 1) return { dx: 0, dy: 0 };
-  const angle = (Math.PI * 2 * slot) / count - Math.PI / 2;
-  const radius = count === 2 ? 1.4 : 1.8;
-  return { dx: Math.cos(angle) * radius, dy: Math.sin(angle) * radius };
+  const t = (slot - (count - 1) / 2) * 1.4;
+  if (axis === 'x') return { dx: t, dy: 0 };
+  if (axis === 'y') return { dx: 0, dy: t };
+  return { dx: t * 0.72, dy: t * 0.72 };
 }
 
 function AnimatedToken({
@@ -78,8 +97,11 @@ function AnimatedToken({
   }, [target]);
 
   const { left, top } = tileCenter(pos);
-  const { dx, dy } = tokenOffset(slot, count);
-  const size = 'clamp(20px, 3.2cqw, 38px)';
+  const anchor = tileAnchor(pos);
+  const spread = tokenSpread(slot, count, anchor.axis);
+  const dx = anchor.dx + spread.dx;
+  const dy = anchor.dy + spread.dy;
+  const size = 'clamp(14px, 2.2cqw, 28px)';
 
   return (
     <span
@@ -89,13 +111,13 @@ function AnimatedToken({
         top,
         width: size,
         height: size,
-        fontSize: 'clamp(12px, 2cqw, 24px)',
+        fontSize: 'clamp(8px, 1.5cqw, 17px)',
         background: 'rgba(0,0,0,0.92)',
         boxShadow: `0 0 0 2px ${player.color}, 0 3px 8px rgba(0,0,0,0.7)${
           isCurrent ? ', 0 0 12px 3px rgba(242,193,78,0.85)' : ''
         }`,
         transform: `translate(calc(-50% + ${dx}cqw), calc(-50% + ${dy}cqw))`,
-        transition: `left ${stepMs}ms linear, top ${stepMs}ms linear`,
+        transition: `left ${stepMs}ms linear, top ${stepMs}ms linear, transform ${stepMs}ms linear`,
       }}
       title={player.name}
     >

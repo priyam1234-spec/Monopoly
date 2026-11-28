@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react';
-import { RAILWAY_RENT, UTILITY_MULTIPLIERS, formatMoney, getTile, isOwnable } from '../data/boardData.ts';
+import { DESI_TOKENS, RAILWAY_RENT, UTILITY_MULTIPLIERS, formatMoney, getTile, isOwnable } from '../data/boardData.ts';
 import type { BoardTile } from '../data/boardData.ts';
 import type { GameState } from '../engine/types.ts';
 import { tileColor } from './DeedPreview.tsx';
+
+const TOKEN_EMOJI: Record<string, string> = Object.fromEntries(DESI_TOKENS.map((t) => [t.id, t.emoji]));
 
 const ICONS: Record<string, string> = {
   go: '➡️',
@@ -221,15 +223,16 @@ export function Tile({
         {owner && (
           <span
             key={owner.id}
-            className="animate-pop absolute right-0 top-0 flex items-center justify-center rounded-bl font-bold text-black"
+            className="animate-pop absolute right-0 top-0 flex items-center justify-center rounded-bl leading-none"
             style={{
               background: owner.color,
-              width: 'clamp(10px, 1.7cqw, 18px)',
-              height: 'clamp(10px, 1.7cqw, 18px)',
-              fontSize: 'clamp(7px, 1.1cqw, 11px)',
+              width: 'clamp(13px, 2cqw, 22px)',
+              height: 'clamp(13px, 2cqw, 22px)',
+              fontSize: 'clamp(9px, 1.5cqw, 15px)',
             }}
+            title={owner.name}
           >
-            {owner.name.charAt(0).toUpperCase()}
+            {TOKEN_EMOJI[owner.tokenId] ?? owner.name.charAt(0).toUpperCase()}
           </span>
         )}
       </button>

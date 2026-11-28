@@ -208,7 +208,7 @@ function scheduleBots(room: Room): void {
     } catch (err) {
       console.error('Bot action error:', err);
     }
-  }, 650);
+  }, 1000);
 }
 
 function startGame(room: Room): string | null {
