@@ -165,7 +165,7 @@ function SetsOverview({ state, viewerId }: { state: GameState; viewerId: PlayerI
           >
             <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: info.hex }} />
             <span className="truncate text-white/70">{info.label}</span>
-            <span className={`ml-auto font-semibold ${complete ? 'text-emerald-300' : 'text-white/50'}`}>
+            <span className={`ml-auto font-semibold ${complete ? 'text-emerald-300' : 'text-white/70'}`}>
               {owned}/{info.size}
             </span>
             {canBuild && <span aria-label="ready to build">🔨</span>}
@@ -208,7 +208,7 @@ export function MyProperties({
   const utils = owned.filter((id) => getTile(id).type === 'UTILITY');
 
   return (
-    <div className="panel flex h-full flex-col gap-2 overflow-hidden p-3">
+    <div className="panel flex flex-col gap-2 overflow-hidden p-3">
       <div className="flex items-center gap-2">
         <span className="text-2xl">{TOKEN_EMOJI[me.tokenId] ?? '🔘'}</span>
         <div className="min-w-0">
@@ -235,16 +235,16 @@ export function MyProperties({
       </div>
 
       <div>
-        <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-white/40">Sets</div>
+        <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-white/70">Sets</div>
         <SetsOverview state={state} viewerId={viewerId} />
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
         {owned.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center py-8 text-center text-white/40">
+          <div className="flex h-full flex-col items-center justify-center py-8 text-center text-white/70">
             <div className="mb-2 text-4xl">🏠</div>
-            <div className="font-semibold">No properties yet</div>
-            <div className="mt-1 text-xs text-white/50">Roll the dice, land on a tile, and buy it!</div>
+            <div className="font-semibold text-white">No properties yet</div>
+            <div className="mt-1 text-xs text-white/60">Roll the dice, land on a tile, and buy it!</div>
           </div>
         ) : (
           <>

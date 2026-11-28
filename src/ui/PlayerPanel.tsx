@@ -29,8 +29,7 @@ export function PlayerPanel({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="flex min-h-full flex-col justify-center gap-2">
+      <div className="flex flex-col gap-1 overflow-y-auto pr-1">
         {order.map((p) => {
           const owned = OWNABLE_TILE_IDS.filter((id) => state.props[id].ownerId === p.id).length;
           const turnIdx = order.findIndex((x) => x.id === p.id);
@@ -56,9 +55,12 @@ export function PlayerPanel({
               <div className="mt-1 flex items-center justify-between text-xs">
                 <AnimatedCash value={p.cash} className="font-bold text-gold" />
                 <span className="text-white/50">
-                  {owned} props{p.inJail ? ' · 🚔' : ''}
+                  {owned} prop{owned !== 1 ? 's' : ''}{p.inJail ? ' · 🚔' : ''}
                   {p.bankrupt ? ' · OUT' : ''}
                 </span>
+              </div>
+              <div className="h-1 w-full bg-black/30 rounded-full overflow-hidden">
+                <div className="h-full" style={{ width: '100%', background: p.color }} />
               </div>
               <div className="mt-1 flex gap-[2px]">
                 {OWNABLE_TILE_IDS.filter((id) => state.props[id].ownerId === p.id)
@@ -74,7 +76,6 @@ export function PlayerPanel({
             </button>
           );
         })}
-        </div>
       </div>
     </div>
   );

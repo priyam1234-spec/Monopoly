@@ -4,7 +4,7 @@ import { ConnectionBanner } from './ui/ConnectionBanner.tsx';
 import { GameScreen } from './ui/GameScreen.tsx';
 import { Lobby } from './ui/Lobby.tsx';
 import { OnlineLobby } from './ui/OnlineLobby.tsx';
-import { Skyline } from './ui/Skyline.tsx';
+import { Backdrop } from './ui/Backdrop.tsx';
 import { useLocalGame } from './ui/useLocalGame.ts';
 import { loadSession, useOnlineGame } from './net/useOnlineGame.ts';
 import { loadMutePreference, playSound, unlockAudio } from './utils/soundEffects.ts';
@@ -113,11 +113,11 @@ export default function App() {
     };
   }, []);
 
-  const inGame = screen === 'local-game';
+  const backdropVariant = screen === 'menu' || screen === 'local-setup' ? 'menu' : 'game';
 
   return (
     <>
-      <Skyline strong={!inGame} />
+      <Backdrop variant={backdropVariant} />
       {screen === 'menu' && <Menu onLocal={() => setScreen('local-setup')} onOnline={() => setScreen('online')} />}
       {screen === 'local-setup' && (
         <Lobby

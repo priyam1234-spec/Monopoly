@@ -42,6 +42,13 @@
   --skyline: #000000;
   --skyline-glow: rgba(242, 193, 78, 0.3);
 
+  /* Backdrop extras */
+  --bd-night: #05050a;
+  --bd-cloud-dark: rgba(24, 24, 32, 0.55);
+  --bd-coin: #f2c14e;
+  --bd-siren-red: #ff3b30;
+  --bd-siren-blue: #3b6bff;
+
   /* Board texture */
   --board-texture:
     radial-gradient(ellipse 100% 60% at 50% 0%, rgba(255, 255, 255, 0.03) 0%, transparent 60%),
@@ -468,4 +475,295 @@ body {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ── Backdrop (festival‑night city scene) ────────────────────────────── */
+.bd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  overflow: hidden;
+  aria-hidden: true;
+  --bd-par-x: 0;
+  --bd-par-y: 0;
+}
+.bd-backdrop.bd-game .bd-cloud { opacity: 0.35; }
+.bd-backdrop.bd-game .bd-mandala { animation: bdMandalaSpin 240s linear infinite, bdMandalaBreathe 16s ease-in-out infinite; }
+.bd-backdrop.bd-menu .bd-mandala { animation: bdMandalaSpin 160s linear infinite, bdMandalaBreathe 12s ease-in-out infinite; }
+.bd-base {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 12%, var(--navy-800) 0%, var(--navy-900) 50%, #000 100%);
+}
+.bd-glow {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120vw;
+  height: 40vh;
+  background: linear-gradient(to top, rgba(242,193,78,0.12), transparent 50%);
+}
+.bd-stars-static {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(1px 1px at 20px 30px, rgba(245,241,230,0.15), transparent),
+                    radial-gradient(circle at 100px 80px, rgba(242,193,78,0.08), transparent 40%);
+  background-size: 180px 160px, 180px 160px;
+  pointer-events: none;
+}
+.bd-mandala-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bd-mandala {
+  width: 280px;
+  height: 280px;
+  stroke: var(--gold);
+  fill: none;
+  opacity: 0.05;
+  will-change: transform;
+}
+@keyframes bdMandalaSpin { to { transform: rotate(360deg); } }
+@keyframes bdMandalaBreathe { 0%,100% { opacity: 0.04; } 50% { opacity: 0.07; } }
+
+/* ── Twinkling stars ───────────────────────────────────────────────────── */
+.bd-star {
+  position: absolute;
+  border-radius: 9999px;
+  background: #fff;
+  opacity: 0.8;
+  will-change: transform;
+  animation: bdTwinkle 5s ease-in-out infinite;
+}
+@keyframes bdTwinkle { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+
+/* ── Drifting clouds ───────────────────────────────────────────────────── */
+.bd-cloud {
+  position: absolute;
+  width: clamp(80vw, 100vw, 130vw);
+  height: 18vh;
+  border-radius: 9999px;
+  background: linear-gradient(to top, rgba(230,164,0,0.08), var(--bd-cloud-dark) 55%, rgba(20,20,24,0) 100%);
+  will-change: transform;
+  animation: bdCloud 90s linear infinite;
+}
+@keyframes bdCloud { from { transform: translateX(-40vw); } to { transform: translateX(120vw); } }
+
+/* ── Shooting star ─────────────────────────────────────────────────────── */
+.bd-shooting {
+  position: absolute;
+  top: 12%;
+  left: 8%;
+  width: clamp(70px, 11vw, 150px);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(245,241,230,0.85), transparent);
+  opacity: 0;
+  transform: rotate(18deg);
+  will-change: transform, opacity;
+  animation: bdShoot 15s ease-in infinite;
+}
+@keyframes bdShoot {
+  0%, 90% { opacity: 0; transform: translate(0,0) rotate(18deg); }
+  92% { opacity: 1; }
+  97% { opacity: 1; transform: translate(60vw, 22vh) rotate(18deg); }
+  100% { opacity: 0; transform: translate(70vw, 26vh) rotate(18deg); }
+}
+
+/* ── Fireworks (persistent bursts) ─────────────────────────────────────── */
+.bd-fw {
+  position: absolute;
+  inset: 0;
+}
+.bd-burst {
+  position: absolute;
+  left: 50%; top: 34%;
+  transform: translate(-50%,-50%);
+  will-change: transform, opacity;
+}
+.bd-fw-dot {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 5px; height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 9999px;
+  background: var(--gold);
+  opacity: 0;
+  animation: fwBurst 9s ease-out infinite;
+  will-change: transform, opacity;
+}
+.bd-fw-trail {
+  position: absolute;
+  left: -1px; top: 0;
+  width: 2px; height: 26px;
+  margin-top: -26px;
+  border-radius: 9999px;
+  background: linear-gradient(to top, transparent, var(--gold));
+  opacity: 0;
+  animation: fwTrail 9s ease-out infinite;
+  will-change: transform, opacity;
+}
+@keyframes fwBurst {
+  0%, 4% { transform: translate(0,0) scale(0.3); opacity: 0; }
+  6% { opacity: 1; }
+  12% { transform: translate(var(--tx), var(--ty)) scale(1); opacity: 1; }
+  18% { transform: translate(calc(var(--tx)*1.2), calc(var(--ty)*1.2 + 14px)) scale(0.2); opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes fwTrail {
+  0%, 2% { transform: translateY(26px) scaleY(0.6); opacity: 0; }
+  4% { opacity: 1; }
+  6% { transform: translateY(0) scaleY(1); opacity: 1; }
+  8% { transform: translateY(-4px) scaleY(0.4); opacity: 0; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-star { opacity: 0.6 !important; }
+  .bd-cloud, .bd-shooting, .bd-fw-dot, .bd-fw-trail { opacity: 0 !important; }
+}
+
+@keyframes bdSmokeRise {
+  0% { transform: translateY(0); opacity: 0.8; }
+  100% { transform: translateY(-20px); opacity: 0; }
+}
+
+/* ── Coins (event: pass GO) ────────────────────────────────────────────── */
+.bd-coin {
+  position: absolute;
+  top: -20px; left: 50%;
+  width: 10px; height: 10px;
+  margin-left: -5px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--bd-coin) 60%, #b8860b);
+  opacity: 0;
+  animation: coinFall 2.4s ease-in forwards;
+  will-change: transform, opacity;
+}
+@keyframes coinFall {
+  0% { transform: translateY(0) rotate(0); opacity:0; }
+  10% { opacity:1; }
+  100% { transform: translateY(105vh) rotate(540deg); opacity:0; }
+}
+
+/* ── Siren (sent to jail) ─────────────────────────────────────────────── */
+.bd-siren-red, .bd-siren-blue {
+  position: absolute;
+  bottom: 0; left: 50%;
+  width: 50%; height: 6vh;
+  opacity: 0;
+  animation: sirenPulse 0.5s ease-in-out 2 alternate;
+  will-change: opacity;
+}
+@keyframes sirenPulse { 0%,100% { opacity:0; } 50% { opacity:0.5; } }
+
+/* ── Fairy‑light wave (bottom edge of viewport) ───────────────────────────── */
+.bd-fairy {
+  position: absolute;
+  bottom: 0; left: 0; right: 0; width: 100%;
+}
+.bd-fairy-string {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+  background: rgba(255,255,255,0.12);
+}
+.bd-fairy-bulb {
+  position: absolute;
+  bottom: 0; height: 4px; width: 4px;
+  border-radius: 9999px;
+  background: var(--gold);
+  opacity: 0.8;
+  animation: bdFairyWave 4s ease-in-out infinite;
+}
+@keyframes bdFairyWave {
+  0%,100% { opacity:0.2; transform: scale(1); }
+  50% { opacity:1; transform: scale(1.6); }
+}
+
+/* ── Parallax layers ───────────────────────────────────────────────────── */
+.bd-layer-far { will-change: transform; }
+.bd-layer-near { will-change: transform; }
+.bd-layer-far { transform: translate3d(calc(var(--bd-par-x) * -10px), calc(var(--bd-par-y) * -10px), 0); transition: transform 0.45s ease-out; }
+.bd-layer-near { transform: translate3d(calc(var(--bd-par-x) * -25px), calc(var(--bd-par-y) * -25px), 0); transition: transform 0.45s ease-out; }
+.bd-paused * {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-layer-far, .bd-layer-near { transform: none !important; }
+}
+@media (max-width: 639px) {
+  .bd-cloud, .bd-kite, .bd-bird, .bd-lantern-extra { display: none !important; }
+  .bd-layer-far, .bd-layer-near { transform: none !important; }
+  .bd-fw { transform: scale(0.65) !important; transform-origin: 50% 18% !important; }
+}
+
+/* ── Lanterns (gentle drift + sideways sway + pulsing glow) ─────────────── */
+.bd-lantern {
+  position: absolute;
+  width: 10px;
+  height: 22px;
+  border-radius: 8px 8px 4px 4px;
+  background: linear-gradient(to top, var(--marigold), var(--gold));
+  box-shadow: 0 0 14px 4px rgba(242,193,78,0.35);
+  will-change: transform;
+  animation: bdLanternFloat var(--dur, 18s) ease-in-out var(--delay, 0s) infinite, bdLanternGlow 3.4s ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes bdLanternFloat {
+  0% { transform: translateY(0) translateX(0); }
+  25% { transform: translateY(-16px) translateX(6px); }
+  50% { transform: translateY(-30px) translateX(-4px); }
+  75% { transform: translateY(-14px) translateX(7px); }
+  100% { transform: translateY(0) translateX(0); }
+}
+@keyframes bdLanternGlow {
+  0%,100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* ── Kites (patang) ─────────────────────────────────────────────────────── */
+.bd-kite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-top: 9px solid var(--gold);
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  will-change: transform;
+  animation: bdKite var(--dur, 55s) linear infinite;
+}
+.bd-kite::after {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  top: 9px;
+  width: 1px;
+  height: 16px;
+  background: var(--saffron);
+}
+@keyframes bdKite {
+  0% { transform: translate(-12vw, 0) rotate(-10deg); }
+  25% { transform: translate(20vw, -3vh) rotate(8deg); }
+  50% { transform: translate(50vw, 2vh) rotate(-6deg); }
+  75% { transform: translate(80vw, -2vh) rotate(10deg); }
+  100% { transform: translate(112vw, 1vh) rotate(-8deg); }
+}
+
+/* ── Birds ─────────────────────────────────────────────────────────────── */
+.bd-bird {
+  position: absolute;
+  width: 12px;
+  height: 6px;
+  will-change: transform;
+  animation: bdBird var(--dur, 40s) linear infinite;
+}
+@keyframes bdBird {
+  0% { transform: translate(-10vw, 0) scaleY(1); }
+  25% { transform: translate(20vw, -2vh) scaleY(0.85); }
+  50% { transform: translate(50vw, 2vh) scaleY(1.15); }
+  75% { transform: translate(80vw, -1vh) scaleY(0.9); }
+  100% { transform: translate(110vw, 1vh) scaleY(1); }
 }

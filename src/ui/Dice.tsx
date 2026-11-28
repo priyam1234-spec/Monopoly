@@ -80,7 +80,7 @@ export function Dice({ dice, rolling }: { dice: [number, number] | null; rolling
   const active = Boolean(rolling) || spinning;
 
   return (
-    <div className="flex items-center justify-center gap-3" aria-label={`Dice ${shown[0]} and ${shown[1]}`}>
+    <div className="flex items-center justify-center gap-6" aria-label={`Dice ${shown[0]} and ${shown[1]}`}>
       <Die value={shown[0]} spinning={active} />
       <Die value={shown[1]} spinning={active} />
     </div>

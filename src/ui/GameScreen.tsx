@@ -21,10 +21,10 @@ function EventToast({ feed }: { feed: FeedEntry[] }) {
   const latest = feed[feed.length - 1];
   if (!latest) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-2">
+    <div className="w-full max-w-[300px] text-center">
       <div
         key={latest.id}
-        className={`event-toast max-w-full truncate rounded-full border border-white/15 bg-black/75 px-3 py-1 text-xs font-semibold shadow-lg backdrop-blur ${TONE[latest.tone]}`}
+        className={`event-toast inline-block rounded-full border border-white/15 bg-black/75 px-3 py-1 text-xs font-semibold shadow-lg backdrop-blur ${TONE[latest.tone]}`}
       >
         {latest.text}
       </div>
@@ -177,7 +177,7 @@ export function GameScreen({
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <button className="btn-ghost !py-1" onClick={() => setHeatmap((v) => !v)}>
-            {heatmap ? '🎨 Heatmap on' : '🎨 Heatmap'}
+            {heatmap ? '🎨 Owner colors on' : '🎨 Owner colors'}
           </button>
           <button className="btn-ghost !py-1 lg:hidden" onClick={() => setListView((v) => !v)}>
             {listView ? '🔲 Board' : '📋 List'}
@@ -224,7 +224,7 @@ export function GameScreen({
               heatmap={heatmap}
               selectedTileId={selectedTileId}
               onSelect={setSelectedTileId}
-              overlay={<EventToast feed={feed} />}
+              overlay={undefined}
               center={
                 <div className="flex h-full min-h-0 flex-col items-center gap-1 sm:gap-2">
                   <div className="hidden text-center sm:block">
@@ -239,6 +239,7 @@ export function GameScreen({
                     <span className="text-sm sm:text-xl">{TOKEN_EMOJI[current.tokenId]}</span>
                     {turnText}
                   </div>
+                  <EventToast feed={feed} />
                   <Dice dice={state.turn.lastDice} rolling={thinking} />
                   <div className="w-full flex-1 overflow-y-auto">
                     {spectator ? (

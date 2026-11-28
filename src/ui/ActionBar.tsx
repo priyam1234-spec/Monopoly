@@ -169,10 +169,10 @@ export function ActionBar({
   if (ph.kind === 'AWAIT_ROLL') {
     const canAct = isCur && (allowAll || viewerId === current.id);
     return (
-      <div className="space-y-2 text-xs">
+      <div className="space-y-2 text-xs text-center">
         <div className="text-white/70">
           {current.name}
-          {current.inJail ? ' is in Jail.' : ' to roll.'}
+          {current.inJail ? ' is in Jail.' : viewerId === current.id ? ' Your turn to roll' : `${current.name} is rolling…`}
           {thinking ? ' Bot thinking…' : ''}
         </div>
         {canAct && (
