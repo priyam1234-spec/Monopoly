@@ -1,4 +1,4 @@
-Sound list (all synthesized; drop public/sounds/<name>.mp3 to override any)
+Sound list (all synthesized; drop public/sounds/<name>.mp3 to override any) 
 Cue	When it plays
 dice	Dice rolled / opening rolls
 step	Token hops tile by tile
